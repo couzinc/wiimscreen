@@ -36,6 +36,28 @@ void Ui::micIcon(int cx, int cy, int s, uint32_t c, uint32_t bg) {
     (void)bg;
 }
 
+// Mettre à jour : flèche en cercle (trois quarts d'anneau, pointe en bas à droite)
+void Ui::refreshIcon(int cx, int cy, int r, uint32_t c) {
+    auto& C = canvas_;
+    const int t = std::max(2, r / 4), rm = r - t / 2;
+    C.fillArc(cx, cy, r, r - t, 60, 360, c);
+    C.fillTriangle(cx + rm - t * 3 / 2, cy, cx + rm + t * 3 / 2, cy, cx + rm, cy + t * 2, c);
+}
+
+// Google Cast : écran au contour arrondi, ondes depuis le coin bas gauche (s : demi-largeur de l'écran)
+void Ui::castIcon(int cx, int cy, int s, uint32_t c, uint32_t bg) {
+    auto& C = canvas_;
+    const int t = std::max(2, s / 6), w = 2 * s, h = s * 8 / 5, x = cx - s, y = cy - h / 2;
+    const int rad = std::max(2, s / 5), r1 = s / 2, r2 = s * 5 / 6;
+    C.fillRoundRect(x, y, w, h, rad, c);
+    C.fillRoundRect(x + t, y + t, w - 2 * t, h - 2 * t, std::max(1, rad - t), bg);
+    C.fillRect(x - 1, y + h - r2 - t * 2, r2 + t * 2 + 1, r2 + t * 2 + 1, bg);  // coin ouvert : les ondes y partent
+    const int ox = x, oy = y + h;
+    C.fillArc(ox, oy, t * 3 / 2, 0, 270, 360, c);
+    C.fillArc(ox, oy, r1, r1 - t, 270, 360, c);
+    C.fillArc(ox, oy, r2 + t, r2, 270, 360, c);
+}
+
 // Bouton de la barre : toute la largeur de la barre compte, et un peu autour
 static wr::Rect navHit(const wr::Rect& rail, const wr::Rect& b, int pad) {
     if (rail.h > rail.w) return wr::Rect{rail.x, b.y - pad, rail.w, b.h + 2 * pad};
@@ -69,6 +91,20 @@ void Ui::navRail(int active) {
     targets_.add(wr::Act::Settings, 0, layout_.navSettings, navHit(layout_.rail, layout_.navSettings, sc(16)));
 }
 
+// Mode invité : la barre garde sa place, avec le seul bouton Cast (le guide) à la place d'Accueil
+void Ui::guestRail() {
+    auto& C = canvas_;
+    const wr::Rect& r = layout_.rail;
+    C.fillRect(r.x, r.y, r.w, r.h, 0x0A0B0Eu);
+    if (r.h > r.w) C.drawFastVLine(r.right() - 1, r.y, r.h, kCard);
+    else C.drawFastHLine(r.x, r.bottom() - 1, r.w, kCard);
+    const wr::Rect& b = layout_.navHome;
+    const int cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    C.fillCircle(cx, cy, b.w / 2, kCard);
+    castIcon(cx, cy + sc(1), b.w * 3 / 10, kText, kCard);
+    targets_.add(wr::Act::GuestGuide, 1, b, navHit(layout_.rail, b, sc(16)));
+}
+
 // Anneau du focus (télécommande) : contour blanc de sc(3) à sc(3) de l'élément, halo de la couleur d'accent autour.
 // Cercle pour les boutons ronds (lecture, ♥, barre, haut-parleur, micro, cœur d'un album trouvé), coins arrondis pour les autres (tuiles, choix).
 void Ui::focusRing() {
@@ -79,7 +115,9 @@ void Ui::focusRing() {
     using wr::Act;
     const wr::Rect& r = t->r;
     const bool round = t->act == Act::Transport || t->act == Act::Fav || t->act == Act::Ambient || t->act == Act::Mute || t->act == Act::Home ||
-                       t->act == Act::Search || t->act == Act::Settings || t->act == Act::Library || t->act == Act::ResultHeart || t->act == Act::Mic;
+                       t->act == Act::Search || t->act == Act::Settings || t->act == Act::Library || t->act == Act::ResultHeart || t->act == Act::Mic ||
+                       (t->act == Act::GuestGuide && t->arg == 1) ||
+                       (t->act == Act::LibFavUpdate && r.w == r.h);
     const int gap = sc(3), line = std::max(2, sc(3)), halo = std::max(2, sc(3));
     auto ring = [&](int o, uint32_t color) {
         const int rad = round ? std::min(r.w, r.h) / 2 + o : sc(14) + o;

@@ -66,7 +66,29 @@ gate_sim() {
     need sim "SDL2 headers missing (Debian/Ubuntu: sudo apt install libsdl2-dev; macOS: brew install sdl2)" have_sdl2 || return 2
     pcpio run -e sim &&
         tmo 120 .pio/build/sim/program --headless --quiet --reset --script tools/sim/scripts/tour.txt &&
-        sim_taps && sim_keys && sim_dpad && sim_search_keys
+        sim_taps && sim_keys && sim_dpad && sim_search_keys && sim_guest
+}
+
+# Guest mode and Qobuz favorite tracks (tools/sim/scripts/guest.txt): the list is not read by the filter while music
+# plays, Update reads and keeps it, a kept track plays by its title; guest mode on, the guide, the 5 s hold to Settings
+sim_guest() {
+    local out want
+    out=$(tmo 120 .pio/build/sim/program --headless --reset --state .pio/guest-state --out .pio/guest-out \
+        --script tools/sim/scripts/guest.txt) || { echo "$out"; return 1; }
+    for want in "[favlist.keep] saved=0 |" "[favlist.read] playing=1 saved=0 |" "[favlist.saved] count=8 kept=1 |" \
+        "[favlist.play] deezer=0 shuffle=0 ok=1 track=1 |" "[guest.mode] on=1 |" "[guest.view] view=guide asked=1 |" \
+        "[guest.settings] |" "[guest.mode] on=0 |"; do
+        if ! grep -qF "$want" <<<"$out"; then
+            echo "check.sh: sim: '$want' missing in the guest.txt run:"
+            echo "$out"
+            return 1
+        fi
+    done
+    if [ "$(grep -c "\[guest.settings\]" <<<"$out")" != 1 ] || grep -q "Appui Recherche\|\[search.run\]" <<<"$out"; then
+        echo "check.sh: sim: guest mode: Settings opened more than once, or Search reachable:"
+        echo "$out"
+        return 1
+    fi
 }
 
 # Search with a real keyboard and the D-pad (tools/sim/scripts/search_keys.txt): typed query, Enter, paging, OK plays

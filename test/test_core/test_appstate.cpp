@@ -95,7 +95,19 @@ static void test_app_boot_note() {
     TEST_ASSERT_TRUE(bootNote(false, "v1", "v1") == BootNote::Stale);
 }
 
+// Mode invité : le lecteur quand ça joue (et un moment après une pause), sinon le guide pour caster
+static void test_app_guest() {
+    TEST_ASSERT_TRUE(guestShowsPlayer(true, true, true, 0));
+    TEST_ASSERT_TRUE(guestShowsPlayer(true, true, false, 0));   // chargement (pas encore de titre)
+    TEST_ASSERT_FALSE(guestShowsPlayer(false, true, true, 0));  // WiiM injoignable : le guide
+    TEST_ASSERT_TRUE(guestShowsPlayer(true, false, true, 1000));  // en pause : on peut reprendre
+    TEST_ASSERT_TRUE(guestShowsPlayer(true, false, true, kGuestPausedMs - 1));
+    TEST_ASSERT_FALSE(guestShowsPlayer(true, false, true, kGuestPausedMs));  // pause ancienne : le guide revient
+    TEST_ASSERT_FALSE(guestShowsPlayer(true, false, false, 0));  // arrêté, rien de chargé
+}
+
 void run_appstate_tests() {
+    RUN_TEST(test_app_guest);
     RUN_TEST(test_app_expired);
     RUN_TEST(test_app_idle);
     RUN_TEST(test_app_music_settled);

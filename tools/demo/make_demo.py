@@ -26,7 +26,8 @@ TOURS = {
     "tour": [("wait", 2200),
              ("tap", 784, 585), ("wait", 3000),          # an album tile: pressed, waiting ring, the album plays
              ("tap", 50, 261), ("wait", 1600),           # Library
-             ("tap", 557, 56), ("wait", 1600),           # filter: Qobuz
+             ("tap", 557, 56), ("wait", 600),            # filter: Qobuz (music plays: the saved list only)
+             ("tap", 1143, 141), ("wait", 1600),         # Update: the favorite tracks read and kept
              ("tap", 50, 458), ("wait", 700)] + MILES +  # Search, "miles"
             [("tap", 1089, 647), ("wait", 5200),         # Search: waiting, then the results
              ("tap", 600, 300), ("wait", 2600),          # a result plays

@@ -11,6 +11,33 @@
 
 namespace app {
 
+// Filtre Qobuz : la liste gardée tout de suite ; relue par le WiiM seulement si cela n'arrête aucune musique
+// (wr::autoReadFavTracks), ou par « Mettre à jour » (LibFavUpdate). Sans accès direct, la lecture passe par une file
+// que le WiiM lance : la musique d'une autre source (Spotify, AirPlay, une radio…) ne pourrait pas revenir.
+static void qobuzSection(Ui::LibFavSection& sec) {
+    if (g_lib.favReload) {
+        g_lib.favReload = false;
+        maybeReadQobuzFavorites();
+    }
+    const bool reading = g_jobs.search && g_search.jobKind == SearchKind::QobuzFavorites;
+    sec.update = true;
+    sec.updating = reading;
+    sec.title = wr::L("Favorite tracks", "Morceaux favoris");
+    if (!g_lib.qobuzTracks.empty()) {  // la liste gardée reste montrée pendant sa mise à jour
+        sec.tracks = &g_lib.qobuzTracks;
+        if (reading) sec.title = wr::L("Updating\xE2\x80\xA6", "Mise \xC3\xA0 jour\xE2\x80\xA6");
+        return;
+    }
+    if (reading) sec.note = wr::L("Loading your Qobuz favorites\xE2\x80\xA6", "Chargement de tes favoris Qobuz\xE2\x80\xA6");
+    else if (g_lib.qobuzNote.length()) sec.note = g_lib.qobuzNote;
+    else if (g_lib.qobuzSaved) sec.note = wr::L("No favorite track on Qobuz", "Aucun morceau favori sur Qobuz");
+    else if (!g_state.online) sec.note = wr::L("The WiiM is not connected", "Le WiiM n'est pas connect\xC3\xA9");
+    else if (g_jobs.search) sec.note = wr::L("Search in progress, touch Update in a moment",
+                                             "Recherche en cours, touche Mettre \xC3\xA0 jour dans un instant");
+    else sec.note = wr::L("Touch Update to read them. The music stops for a moment.",
+                          "Touche Mettre \xC3\xA0 jour pour les lire. La musique s'arr\xC3\xAAte un moment.");
+}
+
 void renderLibrary(int pressed) {
     // Filtres proposés : « Tout », puis chaque sorte présente (pas de pastille vide)
     bool present[(int)wr::TileKind::Count] = {};
@@ -18,7 +45,7 @@ void renderLibrary(int pressed) {
     // Listes des morceaux favoris des comptes : pas des tuiles, la section du filtre Qobuz / Deezer (le filtre existe
     // même sans album favori)
     const int kQ = (int)wr::TileKind::Qobuz, kD = (int)wr::TileKind::Deezer;
-    const bool qList = g_tiles.favOk && fav::hasQobuzModel();
+    const bool qList = g_tiles.favOk && (fav::hasQobuzModel() || g_lib.qobuzSaved);  // liste gardée : filtre montré
     const bool dList = g_tiles.favOk && g_settings.deezerUser.length() && fav::hasDeezerModel();
     present[kQ] |= qList;
     present[kD] |= dList;
@@ -39,19 +66,19 @@ void renderLibrary(int pressed) {
     g_ui.setLibraryStars(std::move(stars));
     Ui::LibFavSection sec;
     const bool withList = (g_lib.filter == kQ && qList) || (g_lib.filter == kD && dList);
-    if (withList) {
-        const bool deezer = g_lib.filter == kD;
-        const SearchKind kind = deezer ? SearchKind::DeezerFavorites : SearchKind::QobuzFavorites;
+    if (withList && g_lib.filter == kQ) {
+        qobuzSection(sec);
+    } else if (withList) {
+        const SearchKind kind = SearchKind::DeezerFavorites;
         sec.title = wr::L("Favorite tracks", "Morceaux favoris");
-        // Lue (à nouveau) à chaque appui sur le filtre, jamais à l'ouverture de la Bibliothèque ni à un rafraîchissement
-        // (image arrivée…) : sans accès direct, la lecture passe par une file du WiiM (son coupé un moment)
+        // Deezer : lue à chaque appui sur le filtre (API publique, la musique continue), jamais à l'ouverture de la
+        // Bibliothèque ni à un rafraîchissement (image arrivée…)
         if (g_lib.favReload) {
             g_lib.favReload = false;
-            if (!g_jobs.search) loadFavoriteList(deezer, false);
+            if (!g_jobs.search) loadFavoriteList(true, false);
         }
         if (g_search.resultsKind == kind && g_jobs.search)
-            sec.note = deezer ? wr::L("Loading your Deezer favorites\xE2\x80\xA6", "Chargement de tes favoris Deezer\xE2\x80\xA6")
-                              : wr::L("Loading your Qobuz favorites\xE2\x80\xA6", "Chargement de tes favoris Qobuz\xE2\x80\xA6");
+            sec.note = wr::L("Loading your Deezer favorites\xE2\x80\xA6", "Chargement de tes favoris Deezer\xE2\x80\xA6");
         else if (g_search.resultsKind != kind)
             sec.note = g_jobs.search ? wr::L("Search in progress, touch the filter again in a moment",
                                              "Recherche en cours, retouche le filtre dans un instant")
@@ -62,7 +89,7 @@ void renderLibrary(int pressed) {
         else if (g_search.status.length())
             sec.note = g_search.status;
         else
-            sec.note = String(wr::L("No favorite track on ", "Aucun morceau favori sur ")) + (deezer ? "Deezer" : "Qobuz");
+            sec.note = wr::L("No favorite track on Deezer", "Aucun morceau favori sur Deezer");
     }
     g_lib.page = g_ui.renderLibrary(shown, filters, g_lib.filter, g_lib.page, pressed, g_lib.follow,
                                     withList ? &sec : nullptr);

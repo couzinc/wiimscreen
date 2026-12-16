@@ -74,6 +74,9 @@ static void feedAll(const std::string& s) {
     g_sink += parseLatestRelease(s, "o/r", "a.bin", rel) + compareVersions(s, s, vc) + (int)releaseOffer(s, "v1.0.0");
     SearchUndo undo;
     g_sink += parseSearchUndo(s, undo) + searchUndoText(undo).size();
+    std::vector<QueueTrack> saved;
+    g_sink += savedTracksFromText(s, saved) + saved.size();
+    g_sink += savedTracksFromText("tracks\t1\n" + s, saved) + saved.size();
     RobustSettings rs;
     decodeSettings(s, rs, RobustSettings(), kRobust);
     g_sink += rs.text.size() + rs.flag + rs.number + parseFlag(s.c_str(), false) + parseNumber(s.c_str(), -5, 5);

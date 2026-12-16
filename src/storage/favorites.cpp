@@ -235,6 +235,16 @@ bool tileStats(std::string& out) {
     return g_ok && LittleFS.exists("/fav/tiles.txt") && readFile("/fav/tiles.txt", out);
 }
 
+bool saveQobuzTracks(const std::string& text) {
+    Guard g;
+    return g_ok && writeFile("/fav/qobuz_tracks.txt", text);
+}
+
+bool qobuzTracks(std::string& out) {
+    Guard g;
+    return g_ok && LittleFS.exists("/fav/qobuz_tracks.txt") && readFile("/fav/qobuz_tracks.txt", out);
+}
+
 bool doneOnce(const std::string& tag) {
     Guard g;
     return !g_ok || LittleFS.exists(onceMarker(tag).c_str());  // sans stockage : jamais d'action automatique

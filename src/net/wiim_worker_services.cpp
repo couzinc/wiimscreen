@@ -332,7 +332,7 @@ bool WiimWorker::qobuzModel(const std::string& control, std::string& templ, bool
 // remélange la file et le premier morceau n'est pas celui choisi), remise après PlayQueueWithIndex si demandée : le
 // morceau en cours reste, la suite est mélangée. Deezer : playlist « coups de cœur » du profil par airable
 // (/deezer/playlist/<id>, même passerelle que les albums ; pas encore vérifié sur un WiiM).
-void WiimWorker::runPlayFavoriteList(bool deezer, bool shuffle) {
+void WiimWorker::runPlayFavoriteList(bool deezer, bool shuffle, const std::string& title) {
     WiimEvent ev;
     ev.kind = WiimEvent::FavPlayed;
     std::string control, templ, url;
@@ -367,15 +367,19 @@ void WiimWorker::runPlayFavoriteList(bool deezer, bool shuffle) {
     const int plain = wr::loopWithoutShuffle(loop);
     if (plain >= 0) client_.command("setPlayerCmd:loopmode:" + String(plain));
     const char* label = deezer ? "Favoris Deezer" : "Favoris Qobuz";
-    ev.ok = playAlbumAt(control, templ, url, "", label, shuffle);
+    ev.ok = playAlbumAt(control, templ, url, title, label, shuffle && title.empty());
     if (ev.ok && shuffle) {
         const int mixed = wr::loopWithShuffle(plain >= 0 ? plain : loop);
         if (mixed >= 0) client_.command("setPlayerCmd:loopmode:" + String(mixed));
     } else if (!ev.ok && plain >= 0) {
         client_.command("setPlayerCmd:loopmode:" + String(loop));  // rien n'a démarré : le mode d'avant revient
     }
-    logTagged("favlist.play", "deezer=%d shuffle=%d ok=%d | %s : %s%s", deezer ? 1 : 0, shuffle ? 1 : 0, ev.ok ? 1 : 0,
-              label, shuffle ? "lecture al\xC3\xA9" "atoire" : "tout lire", ev.ok ? "" : " (\xC3\xA9" "chec)");
-    if (!ev.ok) ev.text = wr::L("the WiiM did not start the list", "le WiiM n'a pas lanc\xC3\xA9 la liste");
+    logTagged("favlist.play", "deezer=%d shuffle=%d ok=%d track=%d | %s : %s%s", deezer ? 1 : 0, shuffle ? 1 : 0,
+              ev.ok ? 1 : 0, title.empty() ? 0 : 1, label,
+              !title.empty() ? "un morceau" : shuffle ? "lecture al\xC3\xA9" "atoire" : "tout lire",
+              ev.ok ? "" : " (\xC3\xA9" "chec)");
+    if (!ev.ok)
+        ev.text = title.empty() ? wr::L("the WiiM did not start the list", "le WiiM n'a pas lanc\xC3\xA9 la liste")
+                                : wr::L("the WiiM did not start this track", "le WiiM n'a pas lanc\xC3\xA9 ce morceau");
     push(std::move(ev));
 }

@@ -20,6 +20,12 @@ IdleAction idleAction(const IdleInput& in, const IdleTimes& t) {
     return IdleAction::None;
 }
 
+bool guestShowsPlayer(bool online, bool playing, bool hasTrack, uint32_t notPlayingMs) {
+    if (!online) return false;
+    if (playing) return true;
+    return hasTrack && notPlayingMs < kGuestPausedMs;
+}
+
 bool musicSettled(const PlayerStatus& now, bool sawLoading, uint32_t sinceReadyMs, uint32_t readyMs) {
     return now.playing && !now.loading && (sawLoading || sinceReadyMs >= readyMs);
 }

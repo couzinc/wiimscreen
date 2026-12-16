@@ -13,6 +13,7 @@
 #include "catalog.h"  // QobuzAlbum
 #include "deezer.h"   // parseDeezerAlbums (declared here before the split)
 #include "json.h"     // jsonTop, jsonText, jsonArray, jsonValuesOf (declared here before the split)
+#include "upnp.h"     // QueueTrack
 
 namespace wr {
 
@@ -42,5 +43,15 @@ std::string qobuzQueueModel(const std::string& user);
 // queue with this SearchUrl: a ♥ album saved from the search shares its key with the same album copied while it plays.
 std::string qobuzAlbumUrl(const std::string& albumId);
 std::string qobuzAlbumKey(const std::string& albumId);
+
+// Favorite tracks of the Qobuz account, kept on the remote (/fav/qobuz_tracks.txt) so that the Library shows them at
+// once: reading them again goes through a queue that the WiiM starts, which stops the music (autoReadFavTracks,
+// decisions.h). Text: a "tracks\t1" line, then one "title\tartist\talbum\tart\talbumId" line per track. Tabs and line
+// breaks inside a field become spaces; tracks without a title and those after kSavedTracksMax are left out.
+constexpr size_t kSavedTracksMax = 200;
+std::string savedTracksToText(const std::vector<QueueTrack>& tracks);
+// False (out empty) without the "tracks\t1" line: nothing saved yet, or a file of another format. A saved empty list
+// (no favorite track on the account) gives true and no track. Bad lines are skipped.
+bool savedTracksFromText(const std::string& text, std::vector<QueueTrack>& out);
 
 }  // namespace wr

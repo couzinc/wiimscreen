@@ -65,8 +65,9 @@ Flashable image for USB (address `0x0`): see the merge step in `.github/workflow
 | `test/test_core/test_<topic>.cpp` | Unity tests, one file per topic of `lib/core` (a module, or a group such as `test_qobuz_deezer`, `test_robust`), each with `run_<module>_tests()`; `test_main.cpp` calls them; shared helpers in `test_helpers.h` |
 | `src/main.cpp` | Setup, main loop (tap dispatch per screen, drawing, applying WiiM reports and events), ambient view, menus; defines all the app state objects |
 | `src/app/app_internal.h` | Internal to `main.cpp` and `app_*.cpp` only (namespace `app`): `enum class Screen` (`g_view.screen`), the app state grouped in structs (`g_pending`, `g_search`, `g_voice`, `g_tiles`, `g_img`…, one comment each), shared constants and the functions one file calls in another |
-| `src/app/app_search.cpp` | Search keyboard and results list (`openSearch`, `runSearchQuery`, `onSearchKey`, `renderResultsList`, `onSearchDone`), album hearts, "Qobuz/Deezer favorites" lists (`openFavoriteList`) |
+| `src/app/app_search.cpp` | Search keyboard and results list (`openSearch`, `runSearchQuery`, `onSearchKey`, `renderResultsList`, `onSearchDone`), album hearts, "Qobuz/Deezer favorites" lists (`openFavoriteList`), the kept Qobuz favorite tracks (`loadSavedQobuzTracks`, `readQobuzFavorites`, `maybeReadQobuzFavorites`, `showQobuzFavoritesList`) |
 | `src/app/app_library.cpp` | Library screen (all the tiles in a grid, filters by `wr::TileKind`): `openLibrary`, `renderLibrary`; taps and long press in `main.cpp` (`activateLibrary`, `serviceLibraryTouch`) |
+| `src/app/app_guest.cpp` | Guest mode (`Settings::guest`): the Google Cast guide (`renderGuestGuide`, `Screen::Guest`) and `guestLocked()`; the switch guide ↔ player, the 5 s hold to Settings and the key locks are in `main.cpp` (`serviceGuest`, `activateGuest`, `setGuestMode`) |
 | `src/app/app_voice.cpp` | Dictation in the search field: microphone, ducking, `sttTask` (OpenAI transcription in its own task), `serviceTranscription` |
 | `src/app/app_tiles.cpp` | Preset and favorite tiles (`refreshTiles`, `onPresets`, `currentFavorite`, `favoriteState`), tile history and order (`noteTilePlayed`, `pinTile`, `serviceTileOrder`), image downloads for the cover, tiles and result rows (`checkImages`, `retryImages`, `knownImage`) |
 | `src/app/log.*` | Journal: last 40 events in RAM, also on the serial port (`logEvent`) |
@@ -276,6 +277,21 @@ Flashable image for USB (address `0x0`): see the merge step in `.github/workflow
   (`…-80-0-1.jpg`); `art.cpp` downloads that variant and keeps the original URL as the image key.
 - `tools/relay`: never read and write one TLS socket from two Python threads (with TLS 1.3, the WiiM's version
   too, the connection hung about one time in two); `bridge()` does both ways in one thread, non-blocking.
+- **Qobuz favorite tracks are kept** (`g_lib.qobuzTracks`, `/fav/qobuz_tracks.txt`, `wr::savedTracksToText`): without
+  direct access the WiiM reads them through a queue that it starts, and music from outside a queue (Spotify,
+  AirPlay, a radio) cannot come back. The Qobuz filter shows the kept list and reads it again only when
+  `wr::autoReadFavTracks` allows it (nothing plays) or on **Update** (`Act::LibFavUpdate`). A track plays by its
+  title (`playFavorite("qobuz-favoris:track:<title>")`, the favorites queue), never by an index of the last read.
+  The read is a search job with its own name and kind (`g_search.jobName`/`jobKind`): its answer never replaces the
+  results that show, and `runQobuzFavoriteList` changes no `resultsFrom_`/search-queue state of the worker.
+- **♥ saves the queue chosen by `wr::favoriteQueueChoice`** (whole queue read with `kQueueTitlesMax`, the current
+  queue first, never a search queue). A heart that appears or disappears needs a full redraw
+  (`Ui::updateTransport` returns false): a partial redraw does not change the target list.
+- **Guest mode** (`Settings::guest`): `Screen::Guest` (the guide) when `wr::guestShowsPlayer` is false or the guest
+  asked for it, the controls view with `Ui::setGuest` (rail = one Cast button, card instead of the strip, no ♥)
+  otherwise. Nothing a guest can touch opens Settings, Search or the Library; Menu/Search keys and OK held are
+  ignored (`guestLocked()`); Settings only by a 5 s hold (guide title, or the header). No automatic sleep in guest
+  mode (a touch cannot wake a powered-off Tab5). The guide shows the SSID, never the Wi-Fi password.
 - **Tile order** comes from `g_tiles.shown`, a copy of the history (`g_tiles.stats`) taken only after
   `kTileOrderIdleMs` without a touch (`serviceTileOrder`) or on a pin change: never reorder the strip while the user
   looks at it (a tile would move under the finger). `applyPresets()` keeps the active tile by its `wr::tileKey`, and
@@ -313,7 +329,8 @@ v0.6.4-beta, 2026-11-23**); v0.6.1/v0.6.2 boot
 loop after Wi-Fi (AES interrupt race, decoded from the core dump; fixed in 0.6.3); the update page "unreachable"
 when the Update screen is not open (by design).
 
-**Not yet confirmed on hardware:** the
+**Not yet confirmed on hardware:** guest mode (guide, Cast from a phone, the 5 s hold), the kept Qobuz favorite
+tracks and their **Update** button, the heart's queue choice, the
 trial confirmation and automatic rollback (`boot_check`), the PPA screen copy (`Écran : copie matérielle`), Library
 and ratings, the move of preset history to station names, the full-screen button, Deezer *Play all*, Deezer search screen and playback at a track, queues over 200 tracks, microphones (visualizer, voice search), speaker volume levels, choice between several WiiMs,
 the restart into setup mode, the partial-redraw speed-up, factory reset, taps handled during long worker jobs,

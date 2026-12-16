@@ -86,4 +86,63 @@ std::string qobuzAlbumKey(const std::string& albumId) {
     return queueKey(q);
 }
 
+// Champ d'une ligne du fichier : tabulations et retours à la ligne remplacés par des espaces (séparateurs du format)
+static std::string savedField(const std::string& s) {
+    std::string o = s;
+    for (char& c : o)
+        if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+    return o;
+}
+
+static const char* const kSavedTracksHeader = "tracks\t1";
+
+std::string savedTracksToText(const std::vector<QueueTrack>& tracks) {
+    std::string out = std::string(kSavedTracksHeader) + "\n";
+    size_t n = 0;
+    for (const QueueTrack& t : tracks) {
+        if (n >= kSavedTracksMax) break;
+        if (savedField(t.title).find_first_not_of(' ') == std::string::npos) continue;  // sans titre : pas jouable
+        out += savedField(t.title) + "\t" + savedField(t.artist) + "\t" + savedField(t.album) + "\t" + savedField(t.art) +
+               "\t" + savedField(t.albumId) + "\n";
+        ++n;
+    }
+    return out;
+}
+
+bool savedTracksFromText(const std::string& text, std::vector<QueueTrack>& out) {
+    out.clear();
+    bool header = false;
+    size_t start = 0;
+    while (start < text.size()) {
+        size_t end = text.find('\n', start);
+        if (end == std::string::npos) end = text.size();
+        std::string line = text.substr(start, end - start);
+        start = end + 1;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (!header) {
+            if (line != kSavedTracksHeader) return false;  // autre format (ou fichier abîmé) : rien de gardé
+            header = true;
+            continue;
+        }
+        std::vector<std::string> f;
+        size_t a = 0;
+        for (;;) {
+            const size_t tab = line.find('\t', a);
+            f.push_back(line.substr(a, tab == std::string::npos ? std::string::npos : tab - a));
+            if (tab == std::string::npos) break;
+            a = tab + 1;
+        }
+        if (f.size() != 5 || f[0].find_first_not_of(' ') == std::string::npos) continue;  // ligne abîmée
+        if (out.size() >= kSavedTracksMax) break;
+        QueueTrack t;
+        t.title = f[0];
+        t.artist = f[1];
+        t.album = f[2];
+        t.art = f[3];
+        t.albumId = f[4];
+        out.push_back(std::move(t));
+    }
+    return header;
+}
+
 }  // namespace wr

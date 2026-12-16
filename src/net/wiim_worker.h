@@ -123,8 +123,9 @@ private:
     bool playAlbumAt(const std::string& control, const std::string& templ, const std::string& url,
                      const std::string& title, const char* label, bool randomStart = false);
     // Liste des morceaux favoris (Qobuz, Deezer) lue en entier, dans l'ordre ou en aléatoire (ids
-    // « qobuz-favoris:all|shuffle », « deezer-favoris:all|shuffle » de playFavorite)
-    void runPlayFavoriteList(bool deezer, bool shuffle);
+    // « qobuz-favoris:all|shuffle », « deezer-favoris:all|shuffle » de playFavorite) ; title : lancée à ce morceau
+    // (« qobuz-favoris:track:<titre> »)
+    void runPlayFavoriteList(bool deezer, bool shuffle, const std::string& title = std::string());
     bool qobuzAccess(const std::string& control, bool refresh);
     int qobuzGet(const std::string& control, const std::string& path, std::string& out);
     void runQobuzFavorites();

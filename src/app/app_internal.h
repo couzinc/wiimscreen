@@ -103,6 +103,11 @@ struct SearchScreen {
     uint32_t keyDownAt = 0;
     String note;  // message d'une liste vide (chargement, échec) : redessinée telle quelle quand l'anneau bouge
     bool background = false;  // morceaux favoris lus pour la Bibliothèque : la réponse n'ouvre pas la liste
+    // Travail en cours dans la tâche WiiM (g_jobs.search) : son nom (ev.name de SearchDone) et sa sorte. La liste
+    // affichée (resultsTitle, resultsKind) peut être une autre : les morceaux favoris Qobuz se relisent pour la
+    // Bibliothèque sans toucher aux résultats d'une recherche.
+    std::string jobName;
+    SearchKind jobKind = SearchKind::QobuzTracks;
 };
 extern SearchScreen g_search;
 
@@ -116,6 +121,7 @@ enum class Screen {
     Results,    // recherche : liste de résultats (ou favoris Qobuz / Deezer)
     TileMenu,   // menu d'une tuile (appui long) : épingler, retirer ; OpenScreens::tileKey
     Library,    // Bibliothèque : toutes les tuiles en grille, filtres (g_lib)
+    Guest,      // mode invité : guide pour diffuser sa musique (Google Cast), sans barre (g_guest)
     Count,      // nombre d'écrans (pas un écran) : toujours en dernier
 };
 constexpr int kScreenCount = (int)Screen::Count;  // tableaux indexés par (int)Screen (focus retenu par écran)
@@ -199,7 +205,16 @@ struct LibraryView {
     int touch = -1;      // tuile sous le doigt (indice global), -1 aucune
     uint32_t since = 0;  // doigt posé
     int follow = -1;     // au retour du menu d'une tuile : sa page est montrée (l'ordre a pu changer), -1 aucune
-    bool favReload = false;  // filtre Qobuz / Deezer touché : liste des morceaux favoris relue
+    bool favReload = false;  // filtre Qobuz / Deezer touché : liste des morceaux favoris relue (Qobuz : si permis)
+    // Morceaux favoris Qobuz : la liste gardée (/fav/qobuz_tracks.txt), montrée tout de suite par le filtre Qobuz. Sans
+    // accès direct, la relire passe par une file que le WiiM lance (la musique s'arrête) : relue seule seulement
+    // quand rien ne joue (wr::autoReadFavTracks), sinon par « Mettre à jour ».
+    std::vector<wr::QueueTrack> qobuzTracks;
+    bool qobuzSaved = false;     // une liste est connue (même vide) : gardée, ou lue depuis le démarrage
+    bool qobuzReadOnce = false;  // lue depuis le démarrage
+    uint32_t qobuzReadAt = 0;    // millis() de la dernière lecture réussie
+    String qobuzNote;            // dernier échec de lecture, montré dans la section (vide : aucun)
+    bool qobuzAsked = false;     // lecture demandée par « Mettre à jour » (un échec sonne)
 };
 extern LibraryView g_lib;
 
@@ -279,6 +294,23 @@ extern HeaderPress g_header;
 
 // Commande en attente de confirmation : anneau tournant sur le bouton (sinon l'appui semble ignoré
 // pendant que le WiiM réagit). Levée quand le relevé montre le changement, sur erreur, ou après 10 s.
+// Mode invité (g_settings.guest) : le guide Google Cast (Screen::Guest) quand rien ne joue, le lecteur sinon
+// (wr::guestShowsPlayer) ; ni barre de navigation, ni tuiles, ni ♥, ni recherche. Réglages : doigt tenu
+// kGuestExitHoldMs sur le titre du guide ou sur la pochette du lecteur (le propriétaire seulement le sait).
+constexpr uint32_t kGuestExitHoldMs = 5000;
+constexpr uint32_t kGuestGuideIdleMs = 60000;  // guide ouvert pendant la musique : le lecteur revient après ce temps
+constexpr uint32_t kGuestHintMs = 60000;       // rappel « comment sortir » sur le guide après l'activation
+struct GuestMode {
+    bool guideAsked = false;   // guide ouvert par l'invité pendant la musique (carte ou bouton Cast)
+    std::string askedTrack;    // morceau d'alors : un autre morceau (nouvelle diffusion) ramène le lecteur
+    bool holding = false;      // doigt posé sur le titre du guide
+    uint32_t holdSince = 0;
+    bool drawnPlayer = false;  // guide dessiné avec « Revenir au lecteur »
+    bool drawnHint = false;    // guide dessiné avec le rappel pour le propriétaire
+    uint32_t hintUntil = 0;    // millis() : rappel montré jusque-là (activation du mode)
+};
+extern GuestMode g_guest;
+
 using Await = wr::Awaited;  // ce que l'on attend (lib/core/src/decisions.h)
 struct PendingCommand {
     int button = -1;                               // bouton concerné (wr::kPrev, kNext, kPlayPause)
@@ -328,6 +360,14 @@ void openFavoriteList(bool deezer);
 // Morceaux favoris lus par la tâche WiiM dans g_search.results ; open : l'écran de la liste s'ouvre, sinon on reste
 // où l'on est (Bibliothèque, filtre Qobuz / Deezer). Faux si une recherche est déjà en cours.
 bool loadFavoriteList(bool deezer, bool open);
+// Morceaux favoris Qobuz (g_lib.qobuzTracks) : liste gardée lue au démarrage ; relue par la tâche WiiM (faux si un
+// travail est déjà en cours) ; relue seule si rien ne joue (filtre Qobuz touché) ; un morceau joué par son titre dans
+// la file des favoris (ne dépend pas de la dernière liste lue par la tâche)
+void loadSavedQobuzTracks();
+bool readQobuzFavorites();
+void maybeReadQobuzFavorites();
+// Écran de la liste entière (Tout voir, tuile « Favoris Qobuz » d'avant 1.1) : la liste gardée dans g_search.results
+void showQobuzFavoritesList();
 void openSearch();
 void updateSearchField();
 void releaseKey(bool force);
@@ -337,6 +377,10 @@ void showResultsNote(const String& note);   // liste vide avec un message (charg
 void editQuery(const std::string& query);  // texte du champ changé : redessin partiel du champ
 void toggleAlbumFavorite(int i);
 void onSearchDone(const WiimEvent& ev);
+
+// app_guest.cpp : guide du mode invité (Screen::Guest)
+void renderGuestGuide();
+bool guestLocked();  // mode invité sur le lecteur ou le guide : ni Réglages, ni recherche, ni Bibliothèque
 
 // app_voice.cpp : dictée de la recherche (micro, transcription OpenAI en tâche de fond)
 void stopListening();

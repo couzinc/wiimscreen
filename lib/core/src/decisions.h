@@ -82,6 +82,30 @@ private:
 // normalizeText (case, accents, punctuation).
 int queueIndexOf(const QueueInfo& q, const std::string& title, bool loose);
 
+// Library, Qobuz filter: read the favorite tracks again by itself? Without direct access they are read through a
+// queue that the WiiM starts at once: the music stops a moment, and music outside a queue (Spotify, AirPlay, a radio…)
+// cannot be put back. So never while the WiiM plays (or loads), nor offline: the saved list stays shown and the person
+// touches Update. Otherwise when no list is saved yet, on the first look since the start (`readSinceStart` false), or
+// when the last read is kFavTracksStaleMs old.
+constexpr uint32_t kFavTracksStaleMs = 10UL * 60 * 1000;
+bool autoReadFavTracks(bool online, bool playing, bool saved, bool readSinceStart, uint32_t sinceReadMs);
+
+// Heart: which queue of the WiiM to save. One candidate per queue read, in the order the WiiM lists them.
+struct QueueCandidate {
+    std::string name;         // its ListName (else the name it was read under)
+    bool current = false;     // read as "CurrentQueue": what the WiiM plays now
+    bool usable = false;      // read, with tracks or a SearchUrl
+    bool holdsTrack = false;  // the track that plays is in it (whole queue, past the first kQueueItems titles)
+};
+// Queues that the remote makes for itself to read a list: search queues ("wiimscreen-recherche…") and the queue that
+// reads the Qobuz favorite tracks ("Favoris Qobuz"). They stay on the WiiM after the music is put back: saving one
+// gave a favorite that played something else (a 1000-track search).
+bool ownQueue(const std::string& name);
+// The current queue if it holds the track; else the first queue that holds it; else the current queue (radio, a
+// track missing from the list it plays from…). Never a search queue; "Favoris Qobuz" only when it is the current
+// queue (the person plays it). -1: none (nothing to save).
+int favoriteQueueChoice(const std::vector<QueueCandidate>& queues);
+
 // Text heard by the speech-to-text service, ready for the search field: quotes and final punctuation removed,
 // at most maxLen bytes (cut on a UTF-8 character boundary).
 std::string cleanTranscript(const std::string& text, size_t maxLen = 60);

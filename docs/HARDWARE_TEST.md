@@ -37,10 +37,11 @@ The Journal masks tokens and passwords, but check anyway.
 | 2.2 | Same Journal. | `Qobuz : albums favoris 200, N`. N = number of favorite **albums** in your Qobuz account. On the WiiM tested with the simulator (2026-11-16), Qobuz refuses this (no other way found, see WIIM_API_NOTES): `albums favoris 401, 0 (Qobuz refuse l'accès du WiiM aux favoris…)`. Note which one you get. | `Qobuz : albums favoris …` |
 | 2.3 | 🏠 › swipe the tiles. | If N > 0: album tiles with covers after the presets. With 401: no album tiles. From 1.1.0 the album tiles are not on the strip: they are in the Library › **Qobuz**, under the favorite tracks (also on a new Tab5: the model is copied from the WiiM's queues). | `Qobuz : modèle de file enregistré` |
 | 2.4 | Touch one Qobuz album tile. | A ring turns on ⏯, then the album plays from track 1. | `Album Qobuz ▶ … CreateQueue 200, Play 200` |
-| 2.5 | Library › touch the **Qobuz** filter. | « Chargement de tes favoris Qobuz… », then the first favorite tracks above the album tiles (**Les N ›** opens the whole list). **No music change** before you choose. | `Favoris Qobuz : N morceau(x), liste sans lecture` (or `(file)` for the fallback) |
-| 2.5b | Do 2.5 while music plays. | The music stops a few seconds (muted), then the same track comes back at the same place, also with shuffle on. | `Avant la recherche : lecture « … » (file connue)`, `Après la recherche : musique d'avant remise (200, 200, essai 1)` |
+| 2.5 | Stop the music. Library › touch the **Qobuz** filter. | « Chargement de tes favoris Qobuz… », then the first favorite tracks above the album tiles (**Les N ›** opens the whole list). The Tab5 keeps this list. | `[favlist.read] playing=0 …`, `Favoris Qobuz : N morceau(x), liste sans lecture` (or `(file)` for the fallback) |
+| 2.5b | Play music (also Spotify, AirPlay or a radio). Library › touch the **Qobuz** filter. Then touch **Mettre à jour** (round arrow next to **Les N ›**). | The filter: the kept list shows at once and **the music does not stop** (without a kept list: « Touche Mettre à jour pour les lire. La musique s'arrête un moment. »). Update: the music stops a few seconds (muted), then the same track comes back at the same place, also with shuffle on. | Filter: `[favlist.keep] saved=1`. Update: `[favlist.read] playing=1 …`, `Après la recherche : musique d'avant remise (200, 200, essai 1)`, `[favlist.saved] count=N kept=1` |
 | 2.5c | In the list of 2.5, touch **Play all**; open the list again and touch **Shuffle**. | Play all: the first favorite plays, shuffle off. Shuffle: another favorite, shuffle on (WiiM Home shows it). | `[favlist.play] deezer=0 shuffle=0 ok=1`, then `shuffle=1 ok=1` |
-| 2.6 | Touch one track in the list. | That track plays (then the rest of its album, or of the list for the fallback). | `Qobuz ▶ « … » (piste k) : CreateQueue 200, Play 200` (fallback: `Liste Qobuz ▶ …`) |
+| 2.6 | Touch one track in the list (also after a restart of the Tab5, without **Mettre à jour**). | That track plays (then the rest of its album, or of the list for the fallback). | `Qobuz ▶ « … » (piste k) : CreateQueue 200, Play 200` (fallback: `[favlist.play] … ok=1 track=1`) |
+| 2.6b | Play an album from WiiM Home. On the Tab5 touch ♥ under the cover. 🏠 › look at the tiles. Touch ♥ again. | The heart fills at once; a tile of this album comes. The second touch removes it and the heart empties. While the Tab5 still saves, a second touch gives an error sound and « Ajout aux favoris en cours… ». | `[fav.queue] queues=… pick=…`, `Favori « … » : OK` |
 | 2.7 | Search ⌕ › Qobuz › type « miles davis » › ↵. | Results in a few seconds. **The music does not change** before you choose. | `Recherche Qobuz directe « … » : N morceau(x) (… ms)` |
 | 2.8 | Touch a result. | That track plays. | `Qobuz ▶ …` |
 | 2.10 | Search ⌕ › **Albums** › type « miles » › ↵. Touch the heart of one album, then 🏠. | A list of albums with a heart on each row; the heart fills; **no music change**; a tile with the cover. Touch the tile: the album plays. Touch the heart again in the search: the tile goes. | `Recherche d'albums Qobuz « … » : 200, N album(s)`, `Favori « … » (album Qobuz depuis la recherche) : OK`, `Favori ▶ …` |
@@ -116,6 +117,20 @@ The Journal masks tokens and passwords, but check anyway.
 |---|---|---|
 | 8.1 | Setup page › leave the WiiM address empty › save. | After the restart, the Tab5 lists the WiiMs; touch one; it is used and kept after a restart. |
 
+## 8b. Guest mode (Google Cast)
+
+You need a phone with an app that has Google Cast (YouTube Music, Spotify, Deezer…) and Google Cast turned on for
+the WiiM in WiiM Home.
+
+| # | Do | Expected | Journal |
+|---|---|---|---|
+| 8b.1 | Stop the music. ⚙ › touch **Mode invité**. | The guide: a phone picture and three steps with the Wi-Fi name of the Tab5 and the WiiM name. The hint « Réglages : titre tenu 5 s (propriétaire) » shows for one minute. No Wi-Fi password anywhere. | `[guest.mode] on=1`, `[guest.view] view=guide asked=0` |
+| 8b.2 | On the phone: join the Wi-Fi, open the music app, touch Cast, choose the WiiM, play. | Within a few seconds the Tab5 shows the player (it turns on if it was dimmed). The side bar has only the Cast button; a card « Touche Cast dans ton app… » replaces the tiles; no ♥. Play/pause and volume work. | `[guest.view] view=player` |
+| 8b.3 | Touch the card (or the Cast button). Wait 1 min without a touch, or touch **Revenir au lecteur**. | The guide; then the player again. | `[guest.view] view=guide asked=1` |
+| 8b.4 | Pause the music on the phone. Wait 5 minutes. | The guide comes back by itself. | `[guest.view] view=guide asked=0` |
+| 8b.5 | Hold the guide title 2 s, then hold it 5 s. Also hold the album art of the player 5 s. | 2 s: nothing. 5 s: Settings open. In Settings touch **Mode invité** again to turn it off. | `[guest.settings]`, `[guest.mode] on=0` |
+| 8b.6 | Leave guest mode on for 1 h with sleep set in the setup page. | The Tab5 dims but does not turn itself off. | — |
+
 ## 9. Sleep, setup mode, flash and reset
 
 Do these last: some restart or erase the Tab5.
@@ -140,7 +155,8 @@ Firmware version: `……`  Date: `……`  WiiM model / firmware: `……`
 | 2.1 Qobuz access | | |
 | 2.2–2.3 Qobuz album tiles | | |
 | 2.4 play Qobuz album tile | | |
-| 2.5–2.6 Favoris Qobuz list | | |
+| 2.5–2.6 Favoris Qobuz list (kept, no stop while music plays) | | |
+| 2.6b heart (♥) on the cover | | |
 | 2.5c Qobuz Play all / Shuffle | | |
 | 2.7–2.8 Qobuz search, no playback before choice | | |
 | 2.10 Qobuz album search, heart as tile | | |
@@ -159,6 +175,7 @@ Firmware version: `……`  Date: `……`  WiiM model / firmware: `……`
 | 6.7–6.8 trial and automatic rollback | | |
 | 7.x microphone and sound | | |
 | 8.1 several WiiMs | | |
+| 8b.x guest mode (guide, Cast, 5 s hold) | | |
 | 9.1 sleep | | |
 | 9.2 setup mode restart | | |
 | 9.3 factory reset | | |

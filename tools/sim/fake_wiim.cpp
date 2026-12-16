@@ -358,10 +358,11 @@ void WiimWorker::runDeezerFavorites() {
     push(std::move(ev));
 }
 
-// Search results, favorite track lists: a list of (album, track), shown without playing
+// Search results, favorite track lists: a list of (album, track), shown without playing. keep: the list shown
+// (P.results) stays (Qobuz favorite tracks: kept by the app, a track plays by its title)
 static WiimEvent listEvent(const String& title, const std::vector<std::pair<int, int>>& list, bool ok,
-                           const char* error) {
-    P.results = list;
+                           const char* error, bool keep = false) {
+    if (!keep) P.results = list;
     WiimEvent ev;
     ev.kind = WiimEvent::SearchDone;
     ev.name = title;
@@ -436,13 +437,22 @@ void WiimWorker::runSearch(const String& query) {
 
 void WiimWorker::runDeezerSearch(const String& query) { runSearch(query); }
 
-void WiimWorker::runQobuzFavoriteList(const String& title) {
-    pause(800, true);
+// Qobuz favorite tracks of the fake account
+static std::vector<std::pair<int, int>> qobuzFavoriteTracks() {
     std::vector<std::pair<int, int>> list;
     for (const char* id : {"q-kob", "q-dis", "q-ls", "q-ns"})
         for (int k = 0; k < 2; ++k) list.push_back({albumIndex(id), k});
-    logEvent("Favoris Qobuz : %u morceau(x), liste sans lecture (simul\xC3\xA9s)", (unsigned)list.size());
-    push(listEvent(title, list, true, ""));
+    return list;
+}
+
+void WiimWorker::runQobuzFavoriteList(const String& title) {
+    pause(800, true);
+    const std::vector<std::pair<int, int>> list = qobuzFavoriteTracks();
+    // Like a WiiM without direct access: the list is read through a queue that the WiiM starts. The music stops
+    // for a moment (the sim marks it in the log: tools/sim scripts check that nothing does it while music plays)
+    logTagged("sim.favread", "playing=%d | Favoris Qobuz : %u morceau(x), lus par une file (simul\xC3\xA9s)",
+              P.playing ? 1 : 0, (unsigned)list.size());
+    push(listEvent(title, list, true, "", true));
 }
 
 void WiimWorker::runDeezerFavoriteList(const String& title) {
@@ -471,8 +481,27 @@ void WiimWorker::runPlaySearchResult(int index) {
 void WiimWorker::runPlayFavorite(const String& id) {
     WiimEvent ev;
     ev.kind = WiimEvent::FavPlayed;
-    // Liste des favoris (Tout lire, Aléatoire) : la liste affichée, du premier morceau ou d'un au hasard
+    // Un morceau de la liste gardée des favoris Qobuz : trouvé par son titre
+    if (id.startsWith("qobuz-favoris:track:")) {
+        const std::string want = wr::normalizeText(id.substring(20).c_str());
+        pause(600, true);
+        for (auto& r : qobuzFavoriteTracks())
+            if (wr::normalizeText(catalog()[r.first].tracks[r.second].title) == want) {
+                play(r.first, r.second);
+                ev.ok = true;
+                break;
+            }
+        if (!ev.ok) ev.text = wr::L("the WiiM did not start this track", "le WiiM n'a pas lanc\xC3\xA9 ce morceau");
+        logTagged("favlist.play", "deezer=0 shuffle=0 ok=%d track=1 | Favoris Qobuz : un morceau (simul\xC3\xA9)",
+                  ev.ok ? 1 : 0);
+        push(std::move(ev));
+        nextPoll_ = millis() + 300;
+        return;
+    }
+    // Liste des favoris (Tout lire, Aléatoire) : du premier morceau ou d'un au hasard (Qobuz : la liste du compte,
+    // Deezer : la liste affichée)
     if (id.startsWith("qobuz-favoris:") || id.startsWith("deezer-favoris:")) {
+        if (id.startsWith("qobuz-favoris:")) P.results = qobuzFavoriteTracks();
         const bool shuffle = id.endsWith(":shuffle");
         pause(600, true);
         if (!P.results.empty()) {
@@ -482,7 +511,7 @@ void WiimWorker::runPlayFavorite(const String& id) {
         } else {
             ev.text = wr::L("the WiiM did not start the list", "le WiiM n'a pas lanc\xC3\xA9 la liste");
         }
-        logTagged("favlist.play", "deezer=%d shuffle=%d ok=%d | Liste des favoris (simul\xC3\xA9" "e)",
+        logTagged("favlist.play", "deezer=%d shuffle=%d ok=%d track=0 | Liste des favoris (simul\xC3\xA9" "e)",
                   id.startsWith("deezer") ? 1 : 0, shuffle ? 1 : 0, ev.ok ? 1 : 0);
         push(std::move(ev));
         nextPoll_ = millis() + 300;

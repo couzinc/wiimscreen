@@ -79,6 +79,7 @@ Redraw g_draw;
 VolumeTouch g_volTouch;
 PerfStats g_perf;
 IdleClock g_idle;
+GuestMode g_guest;
 StatusClock g_status;
 HeaderPress g_header;
 PendingCommand g_pending;
@@ -885,11 +886,26 @@ static void serviceStrip(const m5::touch_detail_t& t, uint32_t now) {
 // Bibliothèque : barre, filtres, pages ; une tuile se joue au relâcher du doigt (appui long : son menu,
 // serviceLibraryTouch), tout de suite avec OK. Après le lancement : retour aux commandes (ce qui joue)
 // Ligne d'une liste (résultats, morceaux favoris) : jouée, retour aux commandes
+// Morceau de la liste gardée des favoris Qobuz : la file des favoris, lancée à ce titre (la tâche WiiM n'a pas
+// besoin d'avoir lu la liste depuis le démarrage)
+static void playQobuzFavorite(const wr::QueueTrack& t) {
+    logTagged("favlist.track", "| Favoris Qobuz : lecture de \xC2\xAB %s \xC2\xBB", t.title.c_str());
+    cutMusicForFavorite();
+    g_worker.playFavorite((std::string(kQobuzFavsId) + ":track:" + t.title).c_str());
+    markPending(wr::kPlayPause, Await::Music, true);
+    setMessage((std::string(wr::L("Playing: ", "Lecture : ")) + t.title).c_str(), 9000);
+    g_view.screen = Screen::Controls;
+    show();
+}
+
 static void playResultRow(int r) {
     if (r < 0 || r >= (int)g_search.results.size()) return;
     logTagged("search.play", "row=%d | Recherche : lecture de %d (%s)", r, r + 1, g_search.results[r].title.c_str());
-    if (g_search.resultsKind == SearchKind::QobuzFavorites || g_search.resultsKind == SearchKind::DeezerFavorites)
-        cutMusicForFavorite();  // morceau d'une liste de favoris
+    if (g_search.resultsKind == SearchKind::QobuzFavorites) {
+        playQobuzFavorite(g_search.results[r]);
+        return;
+    }
+    if (g_search.resultsKind == SearchKind::DeezerFavorites) cutMusicForFavorite();  // morceau d'une liste de favoris
     g_worker.playSearchResult(r);
     markPending(wr::kPlayPause, Await::Music, true);
     setMessage((std::string(wr::L("Playing: ", "Lecture : ")) + g_search.results[r].title +
@@ -902,9 +918,7 @@ static void playResultRow(int r) {
 }
 
 // Liste de favoris : toute la liste, dans l'ordre ou en aléatoire
-static void playFavoritesAll(bool shuffle) {
-    const bool deezer = g_search.resultsKind == SearchKind::DeezerFavorites;
-    if (!deezer && g_search.resultsKind != SearchKind::QobuzFavorites) return;
+static void playFavoritesAll(bool deezer, bool shuffle) {
     sound::tap();
     logEvent("Favoris %s : %s", deezer ? "Deezer" : "Qobuz", shuffle ? "lecture al\xC3\xA9" "atoire" : "tout lire");
     cutMusicForFavorite();
@@ -942,13 +956,33 @@ static void activateLibrary(const wr::Target& tg, const Press& at) {
             g_lib.favReload = tg.arg == (int)wr::TileKind::Qobuz || tg.arg == (int)wr::TileKind::Deezer;  // liste relue
             renderLibrary();
             return;
-        case wr::Act::LibFavRow:  // morceau favori (filtre Qobuz / Deezer) : la liste lue est celle montrée
+        case wr::Act::LibFavRow:  // morceau favori (filtre Qobuz / Deezer) : la liste montrée
             sound::tap();
-            playResultRow(tg.arg);
+            if (g_lib.filter == (int)wr::TileKind::Qobuz) {
+                if (tg.arg >= 0 && tg.arg < (int)g_lib.qobuzTracks.size()) playQobuzFavorite(g_lib.qobuzTracks[tg.arg]);
+            } else {
+                playResultRow(tg.arg);
+            }
             return;
-        case wr::Act::LibFavPlay: playFavoritesAll(tg.arg == 1); return;
+        case wr::Act::LibFavPlay: playFavoritesAll(g_lib.filter == (int)wr::TileKind::Deezer, tg.arg == 1); return;
+        case wr::Act::LibFavUpdate:  // liste des favoris Qobuz relue par le WiiM (demandée : même pendant la musique)
+            if (g_jobs.search) {
+                sound::error();
+                setMessage(wr::L("The WiiM is busy, try again in a moment", "Le WiiM est occup\xC3\xA9, r\xC3\xA9" "essaie dans un instant"),
+                           4000);
+                show();
+                return;
+            }
+            sound::tap();
+            g_lib.qobuzAsked = readQobuzFavorites();
+            renderLibrary();
+            return;
         case wr::Act::LibFavAll:  // toute la liste : l'écran de la liste (pages, cœurs, pochettes)
             sound::tap();
+            if (g_lib.filter == (int)wr::TileKind::Qobuz) {
+                showQobuzFavoritesList();
+                return;
+            }
             g_view.screen = Screen::Results;
             g_focus.spot[(int)Screen::Results] = wr::FocusSpot{wr::Act::ResultRow, 0};
             renderResultsList();
@@ -1121,13 +1155,27 @@ static void activateControls(const wr::Target& tg, const Press& at) {
             g_strip.preset = tg.act == wr::Act::Preset ? tg.arg : -1;
             showTile(g_strip.preset);  // tuile montrée enfoncée tant que le doigt reste (elle seule)
             return;
+        case wr::Act::GuestGuide:  // mode invité : le guide pour diffuser sa musique (Google Cast)
+            logTagged("guest.view", "view=guide asked=1 | Mode invit\xC3\xA9 : guide demand\xC3\xA9");
+            sound::tap();
+            g_guest.guideAsked = true;
+            g_guest.askedTrack = g_state.player.title;
+            g_view.screen = Screen::Guest;
+            g_focus.spot[(int)Screen::Guest] = wr::FocusSpot{};
+            renderGuestGuide();
+            return;
         case wr::Act::Ambient:  // plein écran : grande pochette tout de suite (un appui la quitte)
             logEvent("%s plein \xC3\xA9" "cran", how);
             sound::tap();
             enterAmbient();
             return;
         case wr::Act::Fav: {  // ♥ : ajouter ce qui joue aux favoris, ou l'en retirer
-            if (g_jobs.favorite) return;
+            if (g_jobs.favorite) {  // enregistrement en cours : on le dit (un appui sans effet semblait perdu)
+                sound::error();
+                setMessage(wr::L("Still adding to favorites\xE2\x80\xA6", "Ajout aux favoris en cours\xE2\x80\xA6"), 4000);
+                show();
+                return;
+            }
             sound::tap();
             const std::string id = currentFavorite();
             if (!id.empty()) {
@@ -1174,7 +1222,7 @@ static void activateControls(const wr::Target& tg, const Press& at) {
             logEvent("%s R\xC3\xA9glages (%d,%d)", how, x, y);
             sound::tap();
             g_view.screen = Screen::Menu;
-            g_ui.renderMenu(FW_VERSION);
+            g_ui.renderMenu(FW_VERSION, g_settings.guest);
             return;
         case wr::Act::Transport: break;  // ci-dessous
         default: return;
@@ -1229,6 +1277,78 @@ static void tapControls(int x, int y, uint32_t now) {
     activateControls(*tg, at);
 }
 
+// Mode invité (menu Réglages) : enregistré seul (NVS et copie de secours). Activé : l'écran passe au guide ou au
+// lecteur tout de suite (serviceGuest), avec un rappel pour en sortir ; désactivé : le menu reste ouvert
+static void setGuestMode(bool on) {
+    g_settings.guest = on;
+    saveGuest(on);
+    backupSettings();
+    g_ui.setGuest(on, g_settings.wiimName);
+    logTagged("guest.mode", "on=%d | Mode invit\xC3\xA9 : %s", on ? 1 : 0, on ? "activ\xC3\xA9" : "d\xC3\xA9sactiv\xC3\xA9");
+    if (!on) {
+        g_ui.renderMenu(FW_VERSION, false);
+        return;
+    }
+    g_guest = GuestMode{};
+    g_guest.hintUntil = (millis() + kGuestHintMs) | 1;
+    setMessage(wr::L("Guest mode on. To open Settings again, hold the cover for 5 seconds.",
+                     "Mode invit\xC3\xA9 activ\xC3\xA9. Pour revenir aux R\xC3\xA9glages, garde le doigt 5 secondes sur la pochette."),
+               10000);
+    g_view.screen = Screen::Controls;
+    show();
+}
+
+// Guide du mode invité : « Revenir au lecteur », ou le titre tenu 5 s (Réglages, suivi dans loop())
+static void activateGuest(const wr::Target& tg, uint32_t now, bool touch) {
+    switch (tg.act) {
+        case wr::Act::GuestPlayer:
+            sound::tap();
+            g_guest.guideAsked = false;
+            g_view.screen = Screen::Controls;
+            show();
+            return;
+        case wr::Act::GuestTitle:
+            if (!touch) return;
+            g_guest.holding = true;
+            g_guest.holdSince = now;
+            return;
+        default: return;
+    }
+}
+
+// Mode invité : le guide quand rien ne joue (ou demandé), le lecteur dès qu'une diffusion joue (wr::guestShowsPlayer).
+// Une diffusion qui commence sur le guide rallume l'écran sur le lecteur. Les autres écrans (Réglages ouverts par le
+// propriétaire…) ne changent pas.
+static void serviceGuest(uint32_t now) {
+    g_ui.setGuest(g_settings.guest, g_settings.wiimName);
+    if (!g_settings.guest) return;
+    const auto& p = g_state.player;
+    const uint32_t quiet = (int32_t)(now - g_idle.lastPlayingAt) > 0 ? now - g_idle.lastPlayingAt : 0;
+    const bool player = wr::guestShowsPlayer(g_state.online, p.playing || p.loading, !p.title.empty(), quiet);
+    if (g_guest.guideAsked) {  // guide demandé pendant la musique : jusqu'à un autre morceau, ou une minute sans appui
+        const bool newTrack = !p.title.empty() && p.title != g_guest.askedTrack;
+        if (!player || newTrack || wr::expired(now, g_idle.lastTouch, kGuestGuideIdleMs)) g_guest.guideAsked = false;
+    }
+    const bool guide = !player || g_guest.guideAsked;
+    if (g_view.screen == Screen::Controls && guide) {
+        if (g_view.ambient) exitAmbient();
+        logTagged("guest.view", "view=guide asked=0 | Mode invit\xC3\xA9 : guide (rien ne joue)");
+        g_view.screen = Screen::Guest;
+        g_focus.spot[(int)Screen::Guest] = wr::FocusSpot{};
+        renderGuestGuide();
+    } else if (g_view.screen == Screen::Guest && !guide) {
+        logTagged("guest.view", "view=player | Mode invit\xC3\xA9 : lecteur (\xC3\xA7" "a joue)");
+        g_view.screen = Screen::Controls;
+        g_guest.holding = false;
+        if (g_idle.brightness != kBrightOn) setBrightness(kBrightOn);  // diffusion lancée : on la voit
+        g_idle.lastTouch = now;  // la vue ambiance (grande pochette) vient après le délai habituel
+        show();
+    } else if (g_view.screen == Screen::Guest) {
+        const bool hint = g_guest.hintUntil && (int32_t)(now - g_guest.hintUntil) < 0;
+        if (player != g_guest.drawnPlayer || hint != g_guest.drawnHint) renderGuestGuide();
+    }
+}
+
 // Menu Réglages : Recherche, Accueil (fermer) ou un des choix
 static void activateMenu(const wr::Target& tg, uint32_t now) {
     switch (tg.act) {
@@ -1276,6 +1396,9 @@ static void activateMenu(const wr::Target& tg, uint32_t now) {
             g_view.screen = Screen::Controls;
             show();
             break;
+        case Ui::MenuGuest:
+            setGuestMode(!g_settings.guest);
+            break;
     }
 }
 
@@ -1304,7 +1427,7 @@ static bool activateLog(const wr::Target& tg, uint32_t now) {
             sound::tap();
             g_view.screen = Screen::Menu;
             g_idle.lastTouch = now;
-            g_ui.renderMenu(FW_VERSION);
+            g_ui.renderMenu(FW_VERSION, g_settings.guest);
             return true;
         case wr::Act::Library:
             sound::tap();
@@ -1341,7 +1464,7 @@ static void activateSearch(const wr::Target& tg) {
         case wr::Act::Settings:
             sound::tap();
             g_view.screen = Screen::Menu;
-            g_ui.renderMenu(FW_VERSION);
+            g_ui.renderMenu(FW_VERSION, g_settings.guest);
             return;
         case wr::Act::Library:
             sound::tap();
@@ -1363,7 +1486,10 @@ static void activateSearch(const wr::Target& tg) {
             playResultRow(r);
             return;
         }
-        case wr::Act::ResultsPlayAll: playFavoritesAll(tg.arg == 1); return;
+        case wr::Act::ResultsPlayAll:
+            if (g_search.resultsKind == SearchKind::QobuzFavorites || g_search.resultsKind == SearchKind::DeezerFavorites)
+                playFavoritesAll(g_search.resultsKind == SearchKind::DeezerFavorites, tg.arg == 1);
+            return;
         case wr::Act::ResultsPage:
             sound::tap();
             g_search.page += tg.arg;
@@ -1400,7 +1526,7 @@ static bool focusSource(wr::FocusSpot& spot) {
 static void redrawForFocus() {
     switch (g_view.screen) {
         case Screen::Controls: show(); break;
-        case Screen::Menu: g_ui.renderMenu(FW_VERSION); break;
+        case Screen::Menu: g_ui.renderMenu(FW_VERSION, g_settings.guest); break;
         case Screen::Log:
             g_view.logFrame = millis();
             g_ui.renderLog(logLines(), FW_VERSION);
@@ -1410,6 +1536,7 @@ static void redrawForFocus() {
         case Screen::Results: renderResultsList(-1, g_search.results.empty() ? g_search.note : String()); break;
         case Screen::TileMenu: renderTileMenu(); break;
         case Screen::Library: renderLibrary(); break;
+        case Screen::Guest: renderGuestGuide(); break;
         case Screen::Count: break;
     }
 }
@@ -1470,7 +1597,7 @@ static void mediaKey(wr::NavKey k, uint32_t now) {
 static void openMenu() {
     sound::tap();
     g_view.screen = Screen::Menu;
-    g_ui.renderMenu(FW_VERSION);
+    g_ui.renderMenu(FW_VERSION, g_settings.guest);
 }
 
 // Retour : fermer Réglages, Journal, test tactile ; la liste revient au clavier, le clavier aux commandes ; pendant
@@ -1489,6 +1616,10 @@ static void backKey(uint32_t now) {
                 openSearch();
                 return;
             }
+            break;
+        case Screen::Guest:  // guide : le lecteur s'il y a de la musique (serviceGuest remet le guide sinon)
+            g_guest.guideAsked = false;
+            sound::tap();
             break;
         case Screen::TileMenu:
             sound::tap();
@@ -1623,6 +1754,7 @@ static void onKey(const wr::KeyEvent& k, uint32_t now) {
     }
     const bool dictation = g_voice.listening && g_voice.dictation;
     if (k.key == NavKey::Back) return backKey(now);
+    if (guestLocked() && (k.key == NavKey::Menu || k.key == NavKey::Search)) return;  // mode invité : rien de plus
     if (k.key == NavKey::Menu) {
         if (screen == Screen::Menu) return backKey(now);
         if (!dictation) openMenu();
@@ -1665,6 +1797,7 @@ static void onKey(const wr::KeyEvent& k, uint32_t now) {
     }
     // OK tenu sur les commandes : Réglages, comme l'appui long sur l'en-tête
     if (k.key == NavKey::Ok && k.kind == wr::KeyEvent::LongPress && screen == Screen::Controls) {
+        if (g_settings.guest) return;  // mode invité : les Réglages seulement par le doigt tenu 5 s
         // … sauf sur une tuile : son menu, comme l'appui long du doigt
         const wr::Target* on = g_focus.visible ? wr::focusedTarget(g_ui.targets(), g_focus.spot[(int)screen]) : nullptr;
         if (on && on->act == wr::Act::Preset) {
@@ -1674,7 +1807,7 @@ static void onKey(const wr::KeyEvent& k, uint32_t now) {
         }
         sound::confirm();
         g_view.screen = Screen::Menu;
-        g_ui.renderMenu(FW_VERSION);
+        g_ui.renderMenu(FW_VERSION, g_settings.guest);
         return;
     }
     // Anneau caché : la première flèche ou OK le montre seulement (rien ne bouge, rien ne s'active)
@@ -1689,7 +1822,7 @@ static void onKey(const wr::KeyEvent& k, uint32_t now) {
     // OK : la même activation qu'un appui (copie : l'activation peut redessiner l'écran et vider la liste)
     const wr::Target tg = *cur;
     g_focus.spot[(int)screen] = wr::FocusSpot{tg.act, tg.arg};
-    static const char* const kScreenNames[kScreenCount] = {"controls", "menu", "touchtest", "log", "search", "results", "tilemenu", "library"};
+    static const char* const kScreenNames[kScreenCount] = {"controls", "menu", "touchtest", "log", "search", "results", "tilemenu", "library", "guest"};
     logTagged("focus.ok", "screen=%s act=%s arg=%d | Touche OK", kScreenNames[(int)screen], wr::actName(tg.act), tg.arg);
     switch (screen) {
         case Screen::Controls: activateControls(tg, keyPress(tg, now)); break;
@@ -1700,6 +1833,7 @@ static void onKey(const wr::KeyEvent& k, uint32_t now) {
         case Screen::TouchTest: activateTouchTest(tg, now); break;
         case Screen::Search:
         case Screen::Results: activateSearch(tg); break;
+        case Screen::Guest: activateGuest(tg, now, false); break;
         default: break;
     }
 }
@@ -1867,6 +2001,7 @@ void setup() {
     g_worker.begin(g_settings);
     if (!g_settings.autoPresets()) g_tiles.wiimPresets = g_settings.presets;  // liste saisie : tout de suite
     loadTileStats();  // ordre des tuiles dès la première liste
+    loadSavedQobuzTracks();  // filtre Qobuz : la liste gardée, montrée sans relire par le WiiM
     refreshTiles();
     requestPresets();
     g_state.online = true;  // jusqu'au premier relevé (une seconde environ)
@@ -1902,7 +2037,11 @@ void loop() {
         // Écran redessiné : plus de « recherche en cours » ni de cœur en attente
         const String noAnswer = wr::L("No answer from the WiiM. Try again.", "Pas de r\xC3\xA9ponse du WiiM. R\xC3\xA9" "essaie.");
         if (favorite) setMessage(noAnswer, 5000);
-        if (search) {
+        if (search && g_search.jobKind == SearchKind::QobuzFavorites) {  // liste gardée : elle reste, avec la note
+            g_lib.qobuzNote = String(wr::L("Not updated: ", "Pas mis \xC3\xA0 jour : ")) + noAnswer;
+            g_lib.qobuzAsked = false;
+            if (g_view.screen == Screen::Library) renderLibrary();
+        } else if (search) {
             g_search.status = noAnswer;
             if (g_view.screen == Screen::Search) renderSearch();
             else if (g_view.screen == Screen::Results && g_search.results.empty()) showResultsNote(noAnswer);
@@ -2003,6 +2142,8 @@ void loop() {
                 at.x = t.x, at.y = t.y, at.touch = true, at.now = now;
                 activateLibrary(*tg, at);
             }
+        } else if (g_view.screen == Screen::Guest) {
+            if (const wr::Target* tg = g_ui.targets().hit(t.x, t.y)) activateGuest(*tg, now, true);
         } else if (g_view.ambient) {
             logEvent("Appui en vue ambiance (%d,%d)%s", t.x, t.y, g_ui.hitHome(t.x, t.y) ? " : Accueil" : "");
             exitAmbient();  // vue ambiance : un appui ramène les commandes
@@ -2014,17 +2155,29 @@ void loop() {
     serviceStrip(t, now);
     serviceLibraryTouch(t, now);
     serviceVolumeTouch(t, now);
+    // Réglages en mode invité : le titre du guide tenu kGuestExitHoldMs (le propriétaire seulement le sait)
+    if (g_guest.holding) {
+        if (!t.isPressed() || g_view.screen != Screen::Guest) g_guest.holding = false;
+        else if (wr::expired(now, g_guest.holdSince, kGuestExitHoldMs)) {
+            g_guest.holding = false;
+            sound::confirm();
+            logTagged("guest.settings", "| Mode invit\xC3\xA9 : R\xC3\xA9glages ouverts (titre tenu)");
+            g_view.screen = Screen::Menu;
+            g_ui.renderMenu(FW_VERSION, true);
+        }
+    }
     if (g_header.pressed) {
         if (!t.isPressed()) g_header.pressed = false;
-        else if (now - g_header.since > kLongPressMs) {
+        else if (now - g_header.since > (g_settings.guest ? kGuestExitHoldMs : kLongPressMs)) {
             sound::confirm();
             g_header.pressed = false;
             g_view.screen = Screen::Menu;  // Réglages : configuration ou mise à jour
-            g_ui.renderMenu(FW_VERSION);
+            g_ui.renderMenu(FW_VERSION, g_settings.guest);
         }
     }
 
     serviceWiim();
+    serviceGuest(now);
     tickStatus(now);
     serviceMic();
     serviceVoice();
@@ -2074,7 +2227,7 @@ void loop() {
     idle.ambient = g_view.ambient;
     idle.fullBright = g_idle.brightness == kBrightOn;
     idle.dark = g_idle.brightness == 0;
-    idle.sleepMin = g_settings.sleepMin;
+    idle.sleepMin = g_settings.guest ? 0 : g_settings.sleepMin;  // mode invité : jamais éteint (le doigt ne rallume pas)
     wr::IdleTimes times;
     times.ambientMs = kAmbientMs;
     times.dimMs = kDimMs;

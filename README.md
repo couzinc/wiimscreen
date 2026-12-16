@@ -37,9 +37,10 @@ Open source · runs on ESP32 · tested on the M5Stack Tab5
 | **Tiles** | Presets of the WiiM, your favorites and a **Flow** tile, with their images. Album tiles show the artist. The last played tiles come first. Swipe for the next page. |
 | **Favorites** | Touch the heart while an album or a playlist plays. One touch on its tile plays it again. Hold a tile to rate it (1 to 5 stars), pin it at the front or remove it. |
 | **Library** | The Library button in the side bar (two covers with a heart) shows all the tiles on one screen. Filter them: presets, favorites, Qobuz, Deezer. Rated tiles come first, most stars first. The albums of your Qobuz and Deezer accounts are only here, not on the main screen. |
-| **Qobuz** | Search tracks. Touch a result to play it. Your favorite tracks: open the Library and touch **Qobuz**. The tracks show above your favorite albums. Touch a track, **Play all**, **Shuffle**, or **All** for the full list. Optional: album search with a heart to add an album as a tile (see [Unofficial interfaces](#unofficial-interfaces)). |
+| **Qobuz** | Search tracks. Touch a result to play it. Your favorite tracks: open the Library and touch **Qobuz**. The tracks show above your favorite albums. Touch a track, **Play all**, **Shuffle**, or **All** for the full list. The Tab5 keeps the list: the music does not stop when you open it. Optional: album search with a heart to add an album as a tile (see [Unofficial interfaces](#unofficial-interfaces)). |
 | **Deezer** | Search the Deezer catalog. **Flow** becomes a tile automatically. Favorites of a public profile show as tiles. |
 | **Voice search** | Optional. Say an artist or a title. Uses OpenAI speech-to-text with your own key. |
+| **Guest mode** | Optional (⚙ › **Guest mode**). The screen shows only a guide: how to play music from a phone with Google Cast. When music plays, the screen shows the player. Guests cannot open the settings, the search or the Library. |
 | **Ambient view** | After 60 s without a touch, or at once with the full-screen button (right of the controls): large album art and text, and an optional sound spectrum. |
 | **Setup and updates** | Set up from your phone with a QR code. Install new firmware over Wi-Fi: from GitHub on the device, or from a phone. If a new version does not start, the previous version comes back. |
 | **Automatic** | Finds the WiiM on your network. Turns on the screen when you pick up the device. |
@@ -50,6 +51,7 @@ Open source · runs on ESP32 · tested on the M5Stack Tab5
 | Favorites and tiles | Library | Search |
 |:---:|:---:|:---:|
 | ![Favorites](docs/favoris.png) | ![Library](docs/bibliotheque.png) | ![Search](docs/recherche.png) |
+| **Guest mode** | Optional (⚙ › **Guest mode**). The screen shows only a guide: how to play music from a phone with Google Cast. When music plays, the screen shows the player. Guests cannot open the settings, the search or the Library. |
 | **Ambient view** | **Voice search** | **Settings** |
 | ![Ambient view](docs/ambiance.png) | ![Voice search](docs/dictee.png) | ![Settings](docs/menu.png) |
 
@@ -154,6 +156,38 @@ Flow again, with new tracks. If you remove the tile, touch the heart while Flow 
 1. On deezer.com, open your profile. Copy the number at the end of the address. The profile must be public.
 2. Open the setup page (⚙ › **Setup**). Paste the number in **Deezer profile**, then save.
 3. Open the Library and touch **Deezer**. Your favorite tracks show above the album tiles. Touch a track or an album tile.
+
+</details>
+
+<details>
+<summary><b>Qobuz favorite tracks</b></summary>
+
+1. Touch the Library button in the left bar, then touch **Qobuz**.
+2. The first time, touch **Update** (or the round arrow). The WiiM reads your favorite tracks. The music stops for a
+   moment. The Tab5 keeps the list.
+3. Touch a track to play it. Or touch **Play all**, **Shuffle**, or **All** for the full list.
+
+The Tab5 shows the list that it keeps. While music plays, the WiiM does not read the list again. When no music
+plays, the Tab5 reads the list again by itself (at most each 10 minutes). After you add favorites in the Qobuz app,
+touch the round arrow.
+
+</details>
+
+<details>
+<summary><b>Guest mode (Google Cast)</b></summary>
+
+Use guest mode when visitors play their own music. The screen shows a guide with three steps: join the Wi-Fi of the
+Tab5, open a music app, touch Cast and choose your WiiM. When music plays, the screen shows the player. Guests can
+pause, skip and change the volume. They cannot open the settings, the search, the Library or the tiles.
+
+1. Touch ⚙ in the left bar.
+2. Touch the **Guest mode** switch, to the left of **Close**.
+3. To open the settings again, hold the title of the guide for 5 seconds. Or hold the album art of the player for 5
+   seconds.
+4. Touch the **Guest mode** switch again to stop guest mode.
+
+The guide shows the name of the Wi-Fi network of the Tab5 and the name of the WiiM. It never shows the password.
+Google Cast must be on for your WiiM in the WiiM Home app. In guest mode, the Tab5 never turns itself off.
 
 </details>
 

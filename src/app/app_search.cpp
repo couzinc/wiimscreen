@@ -45,6 +45,8 @@ void runSearchQuery() {
     g_jobs.since = millis();
     g_search.resultsTitle = q;
     g_search.resultsKind = kindOfTab(g_search.source);
+    g_search.jobName = q;
+    g_search.jobKind = g_search.resultsKind;
     g_search.status = g_search.source == kTabDeezer ? String(wr::L("Searching Deezer\xE2\x80\xA6", "Recherche sur Deezer\xE2\x80\xA6"))
                      : g_search.source == kTabAlbums ? String(wr::L("Searching Qobuz albums\xE2\x80\xA6",
                                                           "Recherche d'albums sur Qobuz\xE2\x80\xA6"))
@@ -54,11 +56,25 @@ void runSearchQuery() {
     renderSearch();
 }
 
-// Tuiles « Favoris Qobuz » / « Favoris Deezer » : morceaux favoris du compte (tâche WiiM), affichés comme des
-// résultats. source 0 : Qobuz, 1 : Deezer.
-void openFavoriteList(bool deezer) { loadFavoriteList(deezer, true); }
+// Tuiles « Favoris Qobuz » / « Favoris Deezer » d'avant 1.1 : morceaux favoris du compte (tâche WiiM), affichés comme
+// des résultats. Qobuz : la Bibliothèque, filtre Qobuz (liste gardée, relue seulement si rien ne joue).
+void openFavoriteList(bool deezer) {
+    if (!deezer) {
+        g_lib.filter = (int)wr::TileKind::Qobuz;
+        g_lib.page = 0;
+        g_lib.favReload = true;
+        openLibrary();
+        return;
+    }
+    loadFavoriteList(deezer, true);
+}
 
 bool loadFavoriteList(bool deezer, bool open) {
+    if (!deezer) {  // Qobuz : liste gardée, relue à part (readQobuzFavorites)
+        if (open) openFavoriteList(false);
+        else maybeReadQobuzFavorites();
+        return true;
+    }
     if (g_jobs.search) {
         if (!open) return false;
         setMessage(wr::L("Search in progress, try again in a moment",
@@ -75,6 +91,8 @@ bool loadFavoriteList(bool deezer, bool open) {
     g_search.status = "";
     g_search.page = 0;
     g_search.background = !open;
+    g_search.jobName = g_search.resultsTitle;
+    g_search.jobKind = g_search.resultsKind;
     if (open) {
         g_view.screen = Screen::Results;
         g_focus.spot[(int)Screen::Results] = wr::FocusSpot{};  // anneau : la première ligne quand elle arrivera
@@ -83,6 +101,93 @@ bool loadFavoriteList(bool deezer, bool open) {
     }
     g_worker.search(g_search.resultsTitle.c_str(), g_search.resultsKind);
     return true;
+}
+
+// ---------------------------------------------------------------------------- morceaux favoris Qobuz (liste gardée)
+
+void loadSavedQobuzTracks() {
+    std::string text;
+    if (!g_tiles.favOk || !fav::qobuzTracks(text)) return;
+    g_lib.qobuzSaved = wr::savedTracksFromText(text, g_lib.qobuzTracks);
+    if (g_lib.qobuzSaved) logEvent("Favoris Qobuz : %u morceau(x) gard\xC3\xA9(s)", (unsigned)g_lib.qobuzTracks.size());
+}
+
+static const char* qobuzFavoritesTitle() { return wr::L("Qobuz favorites", "Favoris Qobuz"); }
+
+// Lecture par la tâche WiiM. Sans accès direct, par une file que le WiiM lance : son coupé, puis la musique d'avant
+// remise si elle venait d'une file (pas Spotify, AirPlay, une radio…). La liste affichée (résultats) n'y change pas.
+bool readQobuzFavorites() {
+    if (g_jobs.search) return false;
+    g_jobs.search = true;
+    g_jobs.since = millis();
+    g_search.jobName = qobuzFavoritesTitle();
+    g_search.jobKind = SearchKind::QobuzFavorites;
+    g_lib.qobuzNote = "";
+    logTagged("favlist.read", "playing=%d saved=%d | Favoris Qobuz : lecture de la liste%s", g_state.player.playing ? 1 : 0,
+              g_lib.qobuzSaved ? 1 : 0, g_state.player.playing ? " (demand\xC3\xA9" "e pendant la lecture)" : "");
+    g_worker.search(g_search.jobName.c_str(), SearchKind::QobuzFavorites);
+    return true;
+}
+
+// Filtre Qobuz touché : la liste gardée est déjà montrée ; relue seulement quand cela n'arrête rien (wr::autoReadFavTracks)
+void maybeReadQobuzFavorites() {
+    const uint32_t since = millis() - g_lib.qobuzReadAt;
+    if (wr::autoReadFavTracks(g_state.online, g_state.player.playing, g_lib.qobuzSaved, g_lib.qobuzReadOnce, since)) {
+        readQobuzFavorites();
+        return;
+    }
+    if (g_state.online && g_state.player.playing)
+        logTagged("favlist.keep", "saved=%d | Favoris Qobuz : liste gard\xC3\xA9" "e montr\xC3\xA9" "e, pas de lecture par le WiiM "
+                  "pendant la musique", g_lib.qobuzSaved ? 1 : 0);
+}
+
+// La liste gardée devient la liste affichée (écran des résultats) ; pochettes et page remises à zéro si elle change
+static void useQobuzFavoritesAsResults() {
+    const bool same = g_search.resultsKind == SearchKind::QobuzFavorites && g_search.results.size() == g_lib.qobuzTracks.size();
+    g_search.resultsKind = SearchKind::QobuzFavorites;
+    g_search.resultsTitle = qobuzFavoritesTitle();
+    g_search.results = g_lib.qobuzTracks;
+    g_search.albums.clear();
+    if (same) return;
+    g_search.page = 0;
+    g_img.results.clear();
+    g_img.coverRequested.clear();
+}
+
+void showQobuzFavoritesList() {
+    useQobuzFavoritesAsResults();
+    g_search.note = "";
+    g_view.screen = Screen::Results;
+    g_focus.spot[(int)Screen::Results] = wr::FocusSpot{wr::Act::ResultRow, 0};
+    renderResultsList();
+}
+
+// Réponse de la tâche WiiM : la liste gardée remplacée (et écrite) ; un échec garde l'ancienne liste
+static void onQobuzFavorites(const WiimEvent& ev) {
+    const bool asked = g_lib.qobuzAsked;
+    g_lib.qobuzAsked = false;
+    g_lib.qobuzReadOnce = true;
+    if (!ev.ok) {
+        if (asked) sound::error();
+        g_lib.qobuzNote = String(wr::L("Not updated: ", "Pas mis \xC3\xA0 jour : ")) + ev.text;
+        logEvent("Favoris Qobuz : liste pas mise \xC3\xA0 jour (%s)", ev.text.c_str());
+    } else {
+        g_lib.qobuzTracks = ev.tracks;
+        if (g_lib.qobuzTracks.size() > wr::kSavedTracksMax) g_lib.qobuzTracks.resize(wr::kSavedTracksMax);
+        g_lib.qobuzSaved = true;
+        g_lib.qobuzReadAt = millis();
+        g_lib.qobuzNote = "";
+        const bool kept = g_tiles.favOk && fav::saveQobuzTracks(wr::savedTracksToText(g_lib.qobuzTracks));
+        logTagged("favlist.saved", "count=%u kept=%d | Favoris Qobuz : %u morceau(x)%s", (unsigned)g_lib.qobuzTracks.size(),
+                  kept ? 1 : 0, (unsigned)g_lib.qobuzTracks.size(), kept ? ", liste gard\xC3\xA9" "e" : " (liste non enregistr\xC3\xA9" "e)");
+    }
+    if (g_view.screen == Screen::Library) renderLibrary();
+    if (g_view.screen == Screen::Results && g_search.resultsKind == SearchKind::QobuzFavorites) {
+        useQobuzFavoritesAsResults();
+        renderResultsList(-1, g_search.results.empty() ? (g_lib.qobuzNote.length() ? g_lib.qobuzNote : String(wr::L(
+                                                              "No favorite track on Qobuz", "Aucun morceau favori sur Qobuz")))
+                                                       : String());
+    }
 }
 
 void openSearch() {
@@ -192,11 +297,19 @@ void toggleAlbumFavorite(int i) {
 // Résultats arrivés (tâche WiiM)
 void onSearchDone(const WiimEvent& ev) {
     // Réponse d'une recherche abandonnée (attente trop longue) arrivée pendant une autre : pas sous son titre
-    if (std::string(ev.name.c_str()) != g_search.resultsTitle) {
+    if (std::string(ev.name.c_str()) != g_search.jobName) {
         logEvent("Recherche : r\xC3\xA9sultat ancien ignor\xC3\xA9 (%s)", ev.name.c_str());
         return;
     }
     g_jobs.search = false;
+    if (g_search.jobKind == SearchKind::QobuzFavorites) {  // liste gardée de la Bibliothèque, pas les résultats affichés
+        onQobuzFavorites(ev);
+        return;
+    }
+    // La liste affichée a pu changer pendant la recherche (liste des favoris Qobuz ouverte) : ces résultats-ci la
+    // remplacent, sous leur titre et leur sorte (un appui sur une ligne doit jouer ce qui est montré)
+    g_search.resultsTitle = g_search.jobName;
+    g_search.resultsKind = g_search.jobKind;
     g_search.albums = ev.albums;
     // Liste lue pour la Bibliothèque : seule la Bibliothèque est redessinée ; ni le clavier ni la liste ne s'ouvrent
     // (on a pu passer à la recherche entre-temps)

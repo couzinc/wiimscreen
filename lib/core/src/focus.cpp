@@ -201,8 +201,9 @@ const char* actName(Act act) {
                                          "libfavrow", "libfavplay", "libfavall",
                                          "pickdevice", "pickretry", "picksetup", "logclose", "logqueue", "touchclose",
                                          "source", "mic", "key", "resultrow", "resultheart", "resultspage",
-                                         "resultsedit", "resultsplayall", "updatecancel", "updateinstall", "tilerate"};
-    static_assert(sizeof kNames / sizeof kNames[0] == (size_t)Act::TileRate + 1, "one name per Act");
+                                         "resultsedit", "resultsplayall", "updatecancel", "updateinstall", "tilerate",
+                                         "ambient", "libfavupdate", "guestguide", "guestplayer", "guesttitle"};
+    static_assert(sizeof kNames / sizeof kNames[0] == (size_t)Act::Last + 1, "one name per Act");
     const size_t i = (size_t)act;
     return i < sizeof kNames / sizeof kNames[0] ? kNames[i] : "?";
 }
