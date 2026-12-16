@@ -44,6 +44,7 @@ static constexpr Field kFields[] = {
     Field::text("lang", &Settings::lang),
     Field::flag("qobuzdirect", &Settings::qobuzDirect),
     Field::flag("tilesrecent", &Settings::recentFirst),
+    Field::flag("guest", &Settings::guest),
 };
 // + 1 : Settings::presets, déduit de presetsText
 static_assert(wr::aggregateFieldCount<Settings>() == sizeof(kFields) / sizeof(kFields[0]) + 1,
@@ -102,6 +103,13 @@ void saveFingerprint(const String& hex) {
     Preferences p;
     p.begin(kNamespace, false);
     p.putString("fp", hex);
+    p.end();
+}
+
+void saveGuest(bool on) {
+    Preferences p;
+    p.begin(kNamespace, false);
+    p.putBool("guest", on);
     p.end();
 }
 

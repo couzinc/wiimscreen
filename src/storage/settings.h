@@ -31,6 +31,9 @@ struct Settings {
     // (GetUserInfo). Désactivée par défaut : le WiiM cherche lui-même (la musique s'interrompt quelques secondes).
     bool qobuzDirect = false;
     bool recentFirst = true;  // tuiles : les dernières lancées d'abord (après les épinglées) ; faux : ordre enregistré
+    // Mode invité (menu Réglages) : l'écran montre seulement un guide pour diffuser sa musique avec Google Cast, et le
+    // lecteur quand quelque chose joue ; Réglages par un appui de 5 s sur le titre du guide ou sur la pochette
+    bool guest = false;
     String lang = "en";  // langue de l'interface : "en" (par défaut) ou "fr" (wr::langFromCode)
 
     bool voiceEnabled() const { return openaiKey.length() > 20; }
@@ -52,6 +55,7 @@ std::string settingsToBackup(const Settings& s);
 bool settingsFromBackup(const std::string& text, Settings& s);
 void saveSettings(const Settings& s);
 void saveFingerprint(const String& hex);
+void saveGuest(bool on);  // mode invité seul (le reste des réglages en NVS ne change pas)
 // WiiM trouvé sur le réseau (ou nouvelle adresse du même WiiM)
 void saveWiim(const String& host, const String& uuid, const String& name);
 // Mode configuration au prochain démarrage (le basculer à chaud, Wi-Fi connecté et tâches réseau

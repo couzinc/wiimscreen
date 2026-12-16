@@ -16,9 +16,6 @@ using namespace wiimq;
 // ---------------------------------------------------------------------------
 // Favoris : copie de la file en cours, rejouée plus tard
 
-static bool sameText(const std::string& a, const std::string& b) {
-    return !a.empty() && wr::normalizeText(a) == wr::normalizeText(b);
-}
 
 void WiimWorker::runSaveFavorite(const FavRequest& r) {
     WiimEvent ev;
@@ -29,27 +26,37 @@ void WiimWorker::runSaveFavorite(const FavRequest& r) {
         push(std::move(ev));
         return;
     }
-    // La file qui contient le morceau en cours ; à défaut, la première trouvée
-    std::string best, fallback;
-    for (auto& n : queueNames(control, false)) {
+    // La file qui contient le morceau en cours (toute la file, pas seulement les premiers titres), la file en cours
+    // d'abord ; à défaut, la file en cours. Jamais une file de recherche restée sur le WiiM : la « première trouvée »
+    // d'avant enregistrait parfois une recherche de 1000 morceaux ou la liste des favoris (wr::favoriteQueueChoice).
+    std::vector<wr::QueueCandidate> found;
+    std::vector<std::string> contexts;
+    const std::vector<std::string> names = queueNames(control, false);
+    for (size_t i = 0; i < names.size(); ++i) {
         std::string ctx;
-        if (browseQueue(control, n, ctx) != 200 || ctx.empty()) continue;
-        wr::QueueInfo q = wr::parseQueueContext(ctx);
-        if (!q.ok || (q.tracks == 0 && q.searchUrl.empty())) continue;
-        if (fallback.empty()) fallback = ctx;
-        for (auto& t : q.titles)
-            if (sameText(t, r.title.c_str())) {
-                best = ctx;
-                break;
-            }
-        if (!best.empty()) break;
+        if (browseQueue(control, names[i], ctx) != 200 || ctx.empty()) continue;
+        const wr::QueueInfo q = wr::parseQueueContext(ctx, wr::kQueueTitlesMax);
+        wr::QueueCandidate c;
+        c.name = q.listName.empty() ? names[i] : q.listName;
+        c.current = names[i] == "CurrentQueue";
+        c.usable = q.ok && (q.tracks > 0 || !q.searchUrl.empty());
+        c.holdsTrack = c.usable && r.title.length() && wr::queueIndexOf(q, r.title.c_str(), true) > 0;
+        if (!c.usable) continue;
+        found.push_back(c);
+        contexts.push_back(std::move(ctx));
     }
-    if (best.empty()) best = fallback;
-    if (best.empty()) {
+    const int pick = wr::favoriteQueueChoice(found);
+    std::string list;
+    for (auto& c : found)
+        list += (list.empty() ? "" : ", ") + c.name + (c.current ? "*" : "") + (c.holdsTrack ? "+" : "");
+    logTagged("fav.queue", "queues=%u pick=%d | Favori : files %s ; choisie : %s", (unsigned)found.size(), pick,
+              list.c_str(), pick >= 0 ? found[pick].name.c_str() : "aucune");
+    if (pick < 0) {
         ev.text = wr::L("no queue on the WiiM (start the album from the WiiM Home app)", "aucune file sur le WiiM (lance l'album depuis l'app WiiM Home)");
         push(std::move(ev));
         return;
     }
+    std::string best = std::move(contexts[pick]);
     wr::QueueInfo q = wr::parseQueueContext(best);
     if (q.sourceName == "Qobuz") fav::saveQobuzTemplate(best);
     wr::Favorite f;
@@ -222,6 +229,12 @@ void WiimWorker::favMuteEnd(bool muted) {
 
 // Favori choisi : la musique d'avant est déjà en pause (main.cpp) ; son coupé pendant le chargement
 void WiimWorker::runPlayFavorite(const String& id) {
+    if (id.startsWith("qobuz-favoris:track:")) {  // un morceau de la liste gardée : la file des favoris, à ce titre
+        const bool muted = favMuteBegin();          // CreateQueue lance le premier morceau avant le bon
+        runPlayFavoriteList(false, false, id.substring(20).c_str());
+        favMuteEnd(muted);
+        return;
+    }
     if (id.startsWith("qobuz-favoris:") || id.startsWith("deezer-favoris:")) {
         runPlayFavoriteList(id.startsWith("deezer"), id.endsWith(":shuffle"));
         return;

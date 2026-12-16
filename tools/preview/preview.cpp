@@ -180,6 +180,27 @@ int main(int argc, char** argv) {
         save(out, "51-bibliotheque.ppm");
         ui.renderLibrary({2, 3}, {-1, 0, 1, 2}, 1, 0, 2);  // filtre Favoris, tuile enfoncée
         save(out, "52-bibliotheque-favoris.ppm");
+        // Filtre Qobuz : la liste gardée des morceaux favoris (bouton rond Mettre à jour), puis aucune liste encore
+        // (la musique joue : lue seulement par Mettre à jour)
+        {
+            const std::vector<wr::QueueTrack> favs = {{"So What", "Miles Davis", "Kind of Blue", ""},
+                                                      {"One More Time", "Daft Punk", "Discovery", ""},
+                                                      {"Chain of Fools", "Aretha Franklin", "Lady Soul", ""},
+                                                      {"Blue in Green", "Miles Davis", "Kind of Blue", ""}};
+            Ui::LibFavSection sec;
+            sec.title = wr::L("Favorite tracks", "Morceaux favoris");
+            sec.tracks = &favs;
+            sec.update = true;
+            ui.renderLibrary({3, 4}, {-1, 0, 1, 2}, 2, 0, -1, -1, &sec);
+            save(out, "57-bibliotheque-qobuz.ppm");
+            Ui::LibFavSection none;
+            none.title = sec.title;
+            none.update = true;
+            none.note = wr::L("Touch Update to read them. The music stops for a moment.",
+                              "Touche Mettre \xC3\xA0 jour pour les lire. La musique s'arr\xC3\xAAte un moment.");
+            ui.renderLibrary({3, 4}, {-1, 0, 1, 2}, 2, 0, -1, -1, &none);
+            save(out, "58-bibliotheque-qobuz-vide.ppm");
+        }
         ui.setLibraryStars({});
         UiState wait = st;
         wait.pending = wr::kNext;  // ⏭ envoyé, le WiiM n'a pas encore changé de morceau
@@ -338,6 +359,11 @@ int main(int argc, char** argv) {
             gh.tag = "v0.4.2-beta";
             up.showUpdate("http://192.168.1.42", "481203", "v0.4.1-beta", -1, "", gh);
             save(out, "56-mise-a-jour-portrait.ppm");
+            Ui::GuestGuide guide;
+            guide.wiim = "Salon";
+            guide.ssid = "Couvert";
+            up.renderGuestGuide(guide);
+            save(out, "62-invite-guide-portrait.ppm");
         }
         D.deleteSprite();
         D.createSprite(W, H);
@@ -352,6 +378,28 @@ int main(int argc, char** argv) {
 
     ui.renderMenu("57-219c0bc");
     save(out, "13-menu.ppm");
+    // Mode invité : interrupteur activé dans le menu ; le guide (rien ne joue), le même avec « Revenir au lecteur »
+    // et le rappel pour le propriétaire ; le lecteur des invités (barre réduite au bouton Cast, carte à la place des
+    // tuiles, pas de ♥)
+    ui.renderMenu("57-219c0bc", true);
+    save(out, "59-menu-invite.ppm");
+    {
+        Ui::GuestGuide guide;
+        guide.wiim = "Salon";
+        guide.ssid = "Couvert";
+        ui.renderGuestGuide(guide);
+        save(out, "60-invite-guide.ppm");
+        guide.player = true;
+        guide.hint = true;
+        ui.renderGuestGuide(guide);
+        save(out, "61-invite-guide-lecteur.ppm");
+        ui.setGuest(true, "Salon");
+        ui.setFavorite(0);
+        ui.render(st);
+        save(out, "63-invite-lecteur.ppm");
+        ui.setGuest(false, "");
+        ui.setFavorite(1);
+    }
     {
         std::vector<wr::QueueTrack> found = {
             {"Respect", "Aretha Franklin", "I Never Loved a Man the Way I Love You", ""},

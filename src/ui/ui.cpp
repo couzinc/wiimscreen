@@ -455,16 +455,21 @@ void Ui::render(const UiState& st, int pressedPreset, int pressedTransport) {
     info(st);
     progressRow(st, layout_.progress, &progHit_);
     transport(st, pressedTransport);
-    navRail(0);
+    if (guest_) guestRail();
+    else navRail(0);
     favButton();
     ambientButton();
     volumePill(st, pressedTransport);
-    for (size_t slot = 0; slot < layout_.presets.size(); ++slot) {
-        int i = page_ * layout_.perPage + (int)slot;
-        if (i < stripCount_) tile((int)slot, i, i == pressedPreset);
+    if (guest_) {
+        guestCard();
+    } else {
+        for (size_t slot = 0; slot < layout_.presets.size(); ++slot) {
+            int i = page_ * layout_.perPage + (int)slot;
+            if (i < stripCount_) tile((int)slot, i, i == pressedPreset);
+        }
+        if (stripCount_ == 0) emptyStrip();
+        pageDots();
     }
-    if (stripCount_ == 0) emptyStrip();
-    pageDots();
     toast(st.message);
     controlsTargets();
     present();
@@ -485,18 +490,21 @@ void Ui::controlsTargets() {
     if (progDuration_ > 0 && progHit_.w > 0) targets_.add(Act::Progress, 0, layout_.progress, progHit_, wr::kTargetNoFocus);
     targets_.add(Act::Header, 0, layout_.art, wr::kTargetNoFocus);
     targets_.add(Act::Header, 1, layout_.info, wr::kTargetNoFocus);
-    if (pageCount() >= 2) {  // moitié gauche : page précédente, moitié droite : suivante
+    if (guest_) {  // mode invité : la carte « Mets ta musique » à la place de la bande (pas de tuiles ni de pages)
+        targets_.add(Act::GuestGuide, 0, layout_.strip);
+    } else if (pageCount() >= 2) {  // moitié gauche : page précédente, moitié droite : suivante
         const wr::Rect& d = layout_.dots;
         const int y = d.y - sc(6), h = d.h + sc(12), half = d.w / 2;
         targets_.add(Act::Dots, -1, wr::Rect{d.x, y, half, h}, wr::kTargetNoFocus);
         targets_.add(Act::Dots, 1, wr::Rect{d.x + half, y, d.w - half, h}, wr::kTargetNoFocus);
     }
-    for (size_t slot = 0; slot < layout_.presets.size(); ++slot) {
+    for (size_t slot = 0; slot < layout_.presets.size() && !guest_; ++slot) {
         int i = page_ * layout_.perPage + (int)slot;
         if (i < stripCount_) targets_.add(Act::Preset, i, layout_.presets[slot]);
     }
-    if (stripCount_ > 0) targets_.add(Act::Strip, 0, layout_.strip, wr::kTargetNoFocus);
-    if (favState_ > 0) targets_.add(Act::Fav, 0, layout_.fav, padded(layout_.fav, pad));
+    if (stripCount_ > 0 && !guest_) targets_.add(Act::Strip, 0, layout_.strip, wr::kTargetNoFocus);
+    favTarget_ = favState_ > 0;
+    if (favTarget_) targets_.add(Act::Fav, 0, layout_.fav, padded(layout_.fav, pad));
     for (int i = 0; i < wr::kTransportCount; ++i) {
         const wr::Rect& r = layout_.transport[i];
         // Cercles un peu agrandis (le doigt touche souvent à côté), sauf vol−/vol+ : collés au curseur
@@ -545,6 +553,35 @@ void Ui::emptyStrip() {
     }
 }
 
+// Mode invité, à la place de la bande des tuiles : comment mettre sa musique (la carte ouvre le guide)
+void Ui::guestCard() {
+    auto& C = canvas_;
+    const wr::Rect& r = layout_.strip;
+    C.fillRoundRect(r.x, r.y, r.w, r.h, sc(14), kCard);
+    const int d = std::min(r.h - sc(40), sc(88)), ix = r.x + sc(24), iy = r.y + (r.h - d) / 2;
+    C.fillCircle(ix + d / 2, iy + d / 2, d / 2, accent_);
+    castIcon(ix + d / 2, iy + d / 2 + sc(2), d * 3 / 10, kBg, accent_);
+    const int tx = ix + d + sc(22), tw = r.right() - sc(20) - tx;
+    auto measure = [&](const std::string& s) { return (int)C.textWidth(s.c_str()); };
+    C.setTextDatum(textdatum_t::top_left);
+    useFont(C, kMid);
+    C.setTextColor(kText);
+    int y = r.y + sc(22);
+    C.drawString(wr::wrapText(wr::L("Play your own music", "Mets ta musique"), tw, 1, measure)[0].c_str(), tx, y);
+    y += C.fontHeight() + sc(8);
+    useFont(C, kSmall);
+    C.setTextColor(kText2);
+    const String name = guestWiim_.length() ? guestWiim_ : String(wr::L("the WiiM", "le WiiM"));
+    const String hint = String(wr::L("Touch Cast in your app and choose \xE2\x80\x9C",
+                                     "Touche Cast dans ton app et choisis \xC2\xAB\xC2\xA0")) +
+                        name + wr::L("\xE2\x80\x9D. Touch here for help.", "\xC2\xA0\xC2\xBB. Touche ici pour l'aide.");
+    for (auto& l : wr::wrapText(hint.c_str(), tw, 3, measure)) {
+        if (y + C.fontHeight() > r.bottom() - sc(10)) break;
+        C.drawString(l.c_str(), tx, y);
+        y += C.fontHeight() + sc(4);
+    }
+}
+
 void Ui::favButton() {
     if (favState_ <= 0) return;
     const wr::Rect& f = layout_.fav;
@@ -574,6 +611,9 @@ void Ui::ambientButton() {
 // écran complet 20 fois par seconde, et la boucle reste libre pour les appuis
 bool Ui::updateTransport(const UiState& st, int pressed) {
     if (view_ != View::Controls) return false;
+    // ♥ apparu ou disparu depuis l'image complète : sa zone tactile change, une image complète l'inscrit (un cœur
+    // dessiné par cette mise à jour seule ne répondait pas au doigt)
+    if ((favState_ > 0) != favTarget_) return false;
     const wr::Rect& play = layout_.transport[wr::kPlayPause];
     const int pad = sc(10);
     const int x0 = std::min(layout_.fav.x, layout_.transport[wr::kPrev].x) - pad;

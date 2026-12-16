@@ -490,7 +490,10 @@ void WiimWorker::runPlaySearchResult(int index) {
 
 // Morceaux favoris du compte Qobuz, en liste : on choisit celui à écouter (rien ne joue avant).
 // D'abord par l'accès Qobuz donné par le WiiM ; sinon par une file que le WiiM charge lui-même (il la lance :
-// son coupé, puis la musique d'avant est remise, comme pour la recherche).
+// son coupé, puis la musique d'avant est remise, comme pour la recherche). La liste est gardée par l'app
+// (/fav/qobuz_tracks.txt) et lue ici seulement quand elle le demande : rien de l'état des résultats affichés
+// (resultsFrom_, file et titres de la recherche) ne change, un morceau se lance par son titre
+// (« qobuz-favoris:track:<titre> », runPlayFavoriteList).
 void WiimWorker::runQobuzFavoriteList(const String& title) {
     WiimEvent ev;
     ev.kind = WiimEvent::SearchDone;
@@ -504,11 +507,13 @@ void WiimWorker::runQobuzFavoriteList(const String& title) {
     const int code = qobuzFavDenied_ ? 401 : qobuzGet(control, "favorite/getUserFavorites?type=tracks&limit=100", body);
     if (code == 401 || code == 403) qobuzFavDenied_ = true;
     if (code == 200) {
-        qobuzResults_ = wr::parseQobuzTracks(body);
-        resultsFrom_ = ResultsFrom::QobuzDirect;
-        logEvent("Favoris Qobuz : %u morceau(x), liste sans lecture", (unsigned)qobuzResults_.size());
+        const std::vector<wr::QobuzTrack> found = wr::parseQobuzTracks(body);
+        logEvent("Favoris Qobuz : %u morceau(x), liste sans lecture", (unsigned)found.size());
         ev.ok = true;
-        for (auto& t : qobuzResults_) ev.tracks.push_back(wr::QueueTrack{t.title, t.artist, t.album, t.image});
+        for (auto& t : found) {
+            ev.tracks.push_back(wr::QueueTrack{t.title, t.artist, t.album, t.image});
+            ev.tracks.back().albumId = t.albumId;
+        }
         push(std::move(ev));
         return;
     }
@@ -536,14 +541,8 @@ void WiimWorker::runQobuzFavoriteList(const String& title) {
     const bool loaded = c == 200 && readQueueStable(this, control, name, 8, q);
     searchGuardEnd(control, guard, error);
     logEvent("Favoris Qobuz (file) : CreateQueue %d, %d morceau(x)", c, loaded ? q.tracks : 0);
-    resultsFrom_ = ResultsFrom::WiimQueue;
-    searchQueue_ = name;
-    searchUrl_ = wiimq::kQobuzFavoritesUrl;
     ev.ok = loaded;
     ev.tracks = q.items;
-    searchTitles_.clear();
-    searchAlbums_.clear();
-    for (auto& t : q.items) searchTitles_.push_back(t.title);
     if (!loaded)
         ev.text = error.length() ? error
                   : c != 200     ? String(wr::L("the WiiM refused the queue", "le WiiM a refus\xC3\xA9 la file"))

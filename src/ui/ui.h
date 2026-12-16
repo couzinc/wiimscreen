@@ -102,9 +102,26 @@ public:
     // targets() est celle de la vue commandes (dernier écran complet dessiné : render())
     bool controlsShown() const { return view_ == View::Controls; }
 
-    // Menu de l'appui long : configuration, mise à jour, fermer
-    enum MenuChoice { MenuNone = -1, MenuConfig = 0, MenuUpdate, MenuTouch, MenuLog, MenuSleep, MenuClose };
-    void renderMenu(const char* version);  // éléments MenuChoice (arg = MenuChoice)
+    // Menu de l'appui long : configuration, mise à jour, fermer ; interrupteur du mode invité à gauche de Fermer
+    enum MenuChoice { MenuNone = -1, MenuConfig = 0, MenuUpdate, MenuTouch, MenuLog, MenuSleep, MenuClose, MenuGuest };
+    void renderMenu(const char* version, bool guest = false);  // éléments MenuChoice (arg = MenuChoice)
+
+    // Mode invité : la vue commandes sans barre (un seul bouton Cast), sans tuiles ni ♥ ; à la place de la bande,
+    // une carte qui dit comment diffuser sa musique (GuestGuide, comme le bouton Cast). wiim : nom du WiiM.
+    void setGuest(bool on, const String& wiim) {
+        guest_ = on;
+        guestWiim_ = wiim;
+    }
+    bool guest() const { return guest_; }
+    // Guide du mode invité (plein écran, sans barre) : comment diffuser sa musique depuis un téléphone avec Google
+    // Cast. Éléments GuestTitle (titre : tenu 5 s, Réglages) et GuestPlayer (« Revenir au lecteur », si player).
+    struct GuestGuide {
+        String wiim;          // nom du WiiM à choisir dans l'app (vide : « le WiiM »)
+        String ssid;          // réseau Wi-Fi de l'écran (vide : « le Wi-Fi de cet écran ») ; jamais le mot de passe
+        bool player = false;  // quelque chose joue : bouton « Revenir au lecteur »
+        bool hint = false;    // rappel pour le propriétaire (comment ouvrir les Réglages)
+    };
+    void renderGuestGuide(const GuestGuide& g);
 
     // Menu d'une tuile (appui long) : son image et son nom, sa note (cinq étoiles, `rating` pleines), Épingler /
     // Désépingler, Retirer des favoris (removable), Fermer. Éléments TileRate (arg = 1..5) et TileChoice
@@ -119,10 +136,13 @@ public:
     // `page`). Éléments LibFilter, LibTile (arg = indice global), LibPage. Rend la page montrée (bornée).
     // Filtre Qobuz / Deezer : section « Morceaux favoris » au-dessus des tuiles (quelques lignes, Tout lire, Aléatoire,
     // Tout voir) ; tracks vide : note (chargement, aucun, échec). Éléments LibFavRow, LibFavPlay, LibFavAll.
+    // update : bouton « Mettre à jour » (LibFavUpdate ; rond avec une flèche s'il y a des morceaux), grisé si updating.
     struct LibFavSection {
         const char* title = "";
         const std::vector<wr::QueueTrack>* tracks = nullptr;
         String note;
+        bool update = false;
+        bool updating = false;
     };
     int renderLibrary(const std::vector<int>& shown, const std::vector<int>& filters, int filter, int page, int pressed = -1,
                       int follow = -1, const LibFavSection* fav = nullptr);
@@ -230,6 +250,8 @@ private:
     void drawKey(int index, bool down);
     void emptyStrip();         // bande des presets sans preset
     void heartIcon(int cx, int cy, int s, uint32_t color);
+    void refreshIcon(int cx, int cy, int r, uint32_t color);           // flèche en cercle (Mettre à jour)
+    void castIcon(int cx, int cy, int s, uint32_t color, uint32_t bg);  // Google Cast (s : demi-largeur)
     void starIcon(int cx, int cy, int r, uint32_t color);  // étoile à cinq branches, r : rayon des pointes
     void favButton();
     void ambientButton();
@@ -269,7 +291,13 @@ private:
     void beginScreen(View view);
     wr::Rect ambProg_;          // ligne de progression de la vue ambiance
     wr::Rect homeRect_;         // bouton Accueil de la vue ambiance
+    bool guest_ = false;
+    String guestWiim_;
+    void guestRail();  // barre du mode invité : le bouton Cast seul (GuestGuide)
+    void guestCard();  // à la place de la bande : « Mets ta musique » (GuestGuide)
+    void guidePhone(const wr::Rect& area, const String& wiim);  // illustration du guide : téléphone, menu Cast
     int favState_ = 0;
+    bool favTarget_ = false;  // ♥ inscrit dans targets_ par la dernière image complète de la vue commandes
     std::vector<wr::Key> keys_;           // clavier affiché
     std::vector<wr::Rect> coverRects_;    // pochettes des lignes de résultats (rectangle vide : numéro à la place)
     std::map<std::string, std::unique_ptr<M5Canvas>> coverThumbs_;  // pochettes décodées, par adresse

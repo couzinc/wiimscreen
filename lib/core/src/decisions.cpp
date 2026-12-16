@@ -100,6 +100,29 @@ int queueIndexOf(const QueueInfo& q, const std::string& title, bool loose) {
     return 0;
 }
 
+bool autoReadFavTracks(bool online, bool playing, bool saved, bool readSinceStart, uint32_t sinceReadMs) {
+    if (!online || playing) return false;  // jamais par-dessus la musique : la file du WiiM l'arrêterait
+    return !saved || !readSinceStart || sinceReadMs >= kFavTracksStaleMs;
+}
+
+bool ownQueue(const std::string& name) {
+    return name.rfind("wiimscreen-recherche", 0) == 0 || name == "Favoris Qobuz";
+}
+
+int favoriteQueueChoice(const std::vector<QueueCandidate>& queues) {
+    auto ok = [](const QueueCandidate& q) {
+        if (!q.usable || q.name.rfind("wiimscreen-recherche", 0) == 0) return false;
+        return q.current || !ownQueue(q.name);  // liste lue pour la Bibliothèque : seulement si elle joue
+    };
+    for (size_t i = 0; i < queues.size(); ++i)
+        if (ok(queues[i]) && queues[i].current && queues[i].holdsTrack) return (int)i;
+    for (size_t i = 0; i < queues.size(); ++i)
+        if (ok(queues[i]) && queues[i].holdsTrack) return (int)i;
+    for (size_t i = 0; i < queues.size(); ++i)
+        if (ok(queues[i]) && queues[i].current) return (int)i;
+    return -1;
+}
+
 std::string cleanTranscript(const std::string& text, size_t maxLen) {
     size_t a = 0, b = text.size();
     while (b > a && std::strchr(" .,;:!?\"'\n", text[b - 1])) --b;

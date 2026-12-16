@@ -5,6 +5,31 @@ the *Settings* menu (`<build>-<commit>` for CI builds, `vX.Y.Z` for releases).
 
 ## [Unreleased]
 
+**Built and tested by CI (unit tests, simulator, mock WiiM); not checked on a Tab5 yet.**
+
+### Added
+- **Guest mode** (⚙ › **Guest mode** switch, left of **Close**). The screen shows only a guide: how to play music
+  from a phone with Google Cast (the Wi-Fi of the Tab5, a music app, the Cast button, the name of the WiiM). When
+  music plays, the screen shows the player: play, pause, tracks, volume, ambient view. No tiles, heart, search,
+  Library or settings for guests. To open the settings again, hold the title of the guide, or the album art, for
+  5 seconds. In guest mode the Tab5 never turns itself off, and a cast that starts turns the screen on. Journal:
+  `[guest.mode]`, `[guest.view]`, `[guest.settings]`.
+
+### Fixed
+- **Opening the Qobuz favorite tracks stopped the music.** Without direct access the WiiM reads them through a
+  queue that it starts; the music from before came back only if it came from a queue (not Spotify, AirPlay or a
+  radio). The Tab5 now keeps the list (`/fav/qobuz_tracks.txt`) and shows it at once. It reads it again only when
+  no music plays (at most each 10 minutes), or when you touch **Update** (round arrow). A track of the list plays
+  by its title in the favorites queue, also after a restart. Reading the list no longer replaces the search results
+  that show. Journal: `[favlist.keep]`, `[favlist.read]`, `[favlist.saved]`, `[favlist.track]`.
+- **The Qobuz filter sometimes showed nothing** ("Search in progress, touch the filter again"): the saved list now
+  shows even while the WiiM is busy.
+- **The heart sometimes did nothing.** A heart drawn by a partial redraw had no touch area until the next full
+  redraw: such a change now redraws the whole screen. A touch while a favorite is being saved now says so. The heart
+  saved the first queue it found when the track was not in the first 200 titles of a queue (sometimes an old search
+  queue or the favorites list): the whole queue is checked now, the current queue first, never a search queue.
+  Journal: `[fav.queue]`.
+
 ## [1.1.0] — 2026-11-27 — Favorite tracks as a list, favorites start at their track
 
 **Tab5:** open ⚙ › Update and touch **Install**. Built and tested by CI (unit tests, simulator, mock WiiM); **not

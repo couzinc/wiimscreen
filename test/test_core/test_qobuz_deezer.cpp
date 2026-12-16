@@ -156,8 +156,51 @@ static void test_deezer_ids() {
     TEST_ASSERT_TRUE(parseDeezerTracks("{\"data\":[{\"id\":-3,\"title\":\"x\"},{\"id\":\"12a\",\"title\":\"y\"}]}").empty());
 }
 
+// Morceaux favoris Qobuz gardés sur la télécommande : aller-retour, champs nettoyés, fichier d'un autre format
+static void test_saved_tracks() {
+    std::vector<QueueTrack> in = {{"Respect", "Aretha Franklin", "I Never Loved a Man", "https://a/1.jpg", "0603497"},
+                                  {"Tab\there", "Line\nbreak", "", "", ""},
+                                  {"   ", "no title", "x", "", ""},
+                                  {"So \xC3\xA9", "", "Kind of Blue", "", "a1"}};
+    const std::string text = savedTracksToText(in);
+    TEST_ASSERT_EQUAL_STRING("tracks\t1\n", text.substr(0, 9).c_str());
+    std::vector<QueueTrack> out;
+    TEST_ASSERT_TRUE(savedTracksFromText(text, out));
+    TEST_ASSERT_EQUAL(3, (int)out.size());  // la ligne sans titre n'est pas gardée
+    TEST_ASSERT_EQUAL_STRING("Respect", out[0].title.c_str());
+    TEST_ASSERT_EQUAL_STRING("Aretha Franklin", out[0].artist.c_str());
+    TEST_ASSERT_EQUAL_STRING("I Never Loved a Man", out[0].album.c_str());
+    TEST_ASSERT_EQUAL_STRING("https://a/1.jpg", out[0].art.c_str());
+    TEST_ASSERT_EQUAL_STRING("0603497", out[0].albumId.c_str());
+    TEST_ASSERT_EQUAL_STRING("Tab here", out[1].title.c_str());  // séparateurs du format : espaces
+    TEST_ASSERT_EQUAL_STRING("Line break", out[1].artist.c_str());
+    TEST_ASSERT_EQUAL_STRING("So \xC3\xA9", out[2].title.c_str());
+    TEST_ASSERT_EQUAL_STRING("a1", out[2].albumId.c_str());
+    // Liste vide enregistrée (aucun favori sur le compte) : lue, sans morceau
+    TEST_ASSERT_TRUE(savedTracksFromText(savedTracksToText({}), out));
+    TEST_ASSERT_TRUE(out.empty());
+    // Rien d'enregistré, autre format : pas de liste
+    TEST_ASSERT_FALSE(savedTracksFromText("", out));
+    TEST_ASSERT_FALSE(savedTracksFromText("tracks\t2\nA\tB\tC\tD\tE\n", out));
+    TEST_ASSERT_TRUE(out.empty());
+    // Lignes abîmées sautées, fin de ligne Windows acceptée
+    TEST_ASSERT_TRUE(savedTracksFromText("tracks\t1\r\nA\tB\tC\tD\tE\r\nonly\ttwo\n\tx\ty\tz\tw\nF\t\t\t\t\n", out));
+    TEST_ASSERT_EQUAL(2, (int)out.size());
+    TEST_ASSERT_EQUAL_STRING("E", out[0].albumId.c_str());
+    TEST_ASSERT_EQUAL_STRING("F", out[1].title.c_str());
+    // Au plus kSavedTracksMax morceaux, à l'écriture comme à la lecture
+    std::vector<QueueTrack> many(kSavedTracksMax + 20, QueueTrack{"t", "a", "b", "", ""});
+    TEST_ASSERT_TRUE(savedTracksFromText(savedTracksToText(many), out));
+    TEST_ASSERT_EQUAL((int)kSavedTracksMax, (int)out.size());
+    std::string big = "tracks\t1\n";
+    for (size_t i = 0; i < kSavedTracksMax + 5; ++i) big += "t\ta\tb\t\t\n";
+    TEST_ASSERT_TRUE(savedTracksFromText(big, out));
+    TEST_ASSERT_EQUAL((int)kSavedTracksMax, (int)out.size());
+}
+
 void run_qobuz_deezer_tests() {
     RUN_TEST(test_deezer);
+    RUN_TEST(test_saved_tracks);
     RUN_TEST(test_qobuz_json);
     RUN_TEST(test_deezer_user);
     RUN_TEST(test_deezer_ids);

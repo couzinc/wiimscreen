@@ -27,6 +27,7 @@ une télécommande ou une manette. Voir [docs/DESKTOP.md](docs/DESKTOP.md) (en a
 - **Retours visuels** : anneau qui tourne autour du bouton lecture pendant le chargement d'un preset, notifications posées sur la pochette sans cacher le titre, commandes grisées quand le WiiM est injoignable
 - **Recherche à la voix** (facultative) : sur l'écran de recherche, touche le micro dans le champ, dis un artiste, un morceau ou un album, puis touche le bouton rouge : le texte s'écrit et la recherche part (Qobuz ou Deezer)
 - **Gestes directs** : toucher ou glisser sur la barre de volume règle le volume, maintenir − ou + le change pas à pas, toucher la barre de progression avance ou recule dans le morceau, toucher le haut-parleur coupe le son
+- **Mode invité** (⚙ › **Mode invité**) : l'écran ne montre qu'un guide pour diffuser sa musique depuis un téléphone avec Google Cast (Wi-Fi à rejoindre, app de musique, bouton Cast, nom du WiiM), puis le lecteur dès que la musique joue. Les invités ne peuvent ouvrir ni les Réglages, ni la recherche, ni la Bibliothèque
 - **Vue ambiance** : après 60 s sans appui pendant la lecture, ou tout de suite avec le bouton plein écran (à droite des commandes), grande pochette et grands textes, lisibles de loin ; un appui ramène les commandes
 - **Visualiseur** (expérimental, à activer dans la configuration) : en vue ambiance, un spectre animé suit la musique, capté par les micros du Tab5. Le son est analysé sur place (24 bandes de fréquence) : rien n'est enregistré ni envoyé. Le micro ne fonctionne qu'en vue ambiance
 - **Réveil par mouvement** : soulever ou déplacer le Tab5 rallume l'écran et affiche les commandes ; les petites vibrations (enceinte sur le même meuble) sont ignorées
@@ -89,7 +90,7 @@ C'est le même fichier que pour le flash USB : le Tab5 n'en garde que la partie 
 | Tuiles du bas | Lancer le preset (au relâcher) |
 | Doigt tenu sur une tuile | Menu de la tuile : note (1 à 5 étoiles ; la même étoile retouchée l'efface), épingler en tête / désépingler, retirer des favoris |
 | Bibliothèque (2ᵉ bouton de la barre de gauche : deux pochettes et un cœur) | Bibliothèque : toutes les tuiles sur un écran, filtres Presets / Favoris / Qobuz / Deezer ; les tuiles notées d'abord (★ et leur note sur l'image) ; toucher une tuile la lance, doigt tenu : son menu |
-| Bibliothèque › Qobuz / Deezer | Tes morceaux favoris au-dessus des albums (ce n'est plus une tuile) : toucher un morceau, **Tout lire**, **Aléatoire** ou **Les N ›** pour la liste complète (Deezer : pas encore vérifié sur un WiiM). Les albums des comptes ne sont plus sur la bande de l'accueil. |
+| Bibliothèque › Qobuz / Deezer | Tes morceaux favoris au-dessus des albums (ce n'est plus une tuile) : toucher un morceau, **Tout lire**, **Aléatoire** ou **Les N ›** pour la liste complète (Deezer : pas encore vérifié sur un WiiM). Les albums des comptes ne sont plus sur la bande de l'accueil. Qobuz : la liste est gardée par le Tab5 et montrée sans couper la musique ; **Mettre à jour** (ou la flèche ronde) la relit par le WiiM. |
 | Glisser sur les tuiles, ou toucher les points | Page de presets suivante / précédente |
 | − / + (bouts de la barre de volume) | Volume (pas réglable) |
 | ◀◀ / ▶▶ | Piste précédente / suivante |
@@ -99,7 +100,7 @@ C'est le même fichier que pour le flash USB : le Tab5 n'en garde que la partie 
 | 🏠 en haut de la barre de gauche | Accueil : écran principal (première page de presets) |
 | Loupe (3ᵉ bouton de la barre de gauche) | Recherche Qobuz ou Deezer : taper un artiste ou un morceau, puis toucher un résultat |
 | ⚙ en bas de la barre de gauche | Réglages : configuration, mise à jour, test tactile, journal, mise en veille |
-| Pochette ou titre, 3 s | Réglages (même menu) |
+| Pochette ou titre, 3 s | Réglages (même menu) ; 5 s en mode invité (ou le titre du guide, 5 s) |
 | Maison (en haut à droite), ou n'importe où, en vue ambiance | Revenir à l'écran principal |
 | Soulever / déplacer le Tab5 | Rallumer l'écran, revenir aux commandes |
 
@@ -110,6 +111,18 @@ depuis l'app WiiM Home : le Tab5 y copie les réglages Qobuz du WiiM. Ensuite : 
 ou un morceau › **Chercher**. Compte environ 10 s : c'est le WiiM qui cherche, la musique s'arrête pendant la
 recherche puis revient. Touche un résultat pour le lancer. Avec l'option **Recherche Qobuz directe**, la recherche
 prend 1 s (voir [Interfaces non officielles](#interfaces-non-officielles)).
+
+**Morceaux favoris Qobuz.** Bibliothèque › **Qobuz**. La première fois, touche **Mettre à jour** : le WiiM lit tes
+favoris (la musique s'arrête un moment) et le Tab5 garde la liste. Ensuite la liste s'affiche tout de suite, sans
+couper la musique. Quand rien ne joue, le Tab5 la relit tout seul (au plus toutes les 10 minutes) ; après avoir
+ajouté des favoris dans l'app Qobuz, touche la flèche ronde.
+
+**Mode invité (Google Cast).** Pour des invités qui veulent passer leur musique. ⚙ › interrupteur **Mode invité** (à
+gauche de **Fermer**). L'écran montre un guide en trois étapes : rejoindre le Wi-Fi du Tab5 (son nom s'affiche, jamais
+le mot de passe), ouvrir une app de musique, toucher Cast et choisir le WiiM. Dès que la musique joue, le lecteur
+s'affiche (lecture, pistes, volume ; ni tuiles, ni cœur, ni recherche). Pour revenir aux Réglages : garde le doigt 5
+secondes sur le titre du guide, ou sur la pochette du lecteur ; puis touche à nouveau l'interrupteur. Google Cast doit
+être activé pour le WiiM dans l'app WiiM Home. En mode invité, le Tab5 ne s'éteint jamais tout seul.
 
 **Chercher sur Deezer.** Le WiiM doit avoir ton compte Deezer. Lance une fois un album Deezer ou Flow depuis l'app
 WiiM Home. Ensuite : loupe › **Deezer** › tape un artiste ou un morceau › **Chercher**. Un résultat touché lance son

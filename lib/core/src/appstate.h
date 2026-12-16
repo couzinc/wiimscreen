@@ -38,6 +38,12 @@ struct IdleTimes {
 // not power off the moment the album ends.
 IdleAction idleAction(const IdleInput& in, const IdleTimes& t = IdleTimes());
 
+// Guest mode (setting): the screen shows only a guide that explains how to cast music from a phone, and the player
+// once something plays. The player stays while the WiiM plays or loads, and for kGuestPausedMs after it stopped with
+// a track (a guest may resume); then the guide comes back. Offline: the guide.
+constexpr uint32_t kGuestPausedMs = 5UL * 60 * 1000;
+bool guestShowsPlayer(bool online, bool playing, bool hasTrack, uint32_t notPlayingMs);
+
 // Awaited::Music (preset, favorite, search result) is confirmed by pendingConfirmed only with a new title. The tile of
 // what already plays, or a radio without title, never gives one: it also counts as confirmed when the WiiM plays (not
 // loading) after it was seen loading, or readyMs after the command reached the WiiM.

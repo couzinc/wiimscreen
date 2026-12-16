@@ -40,6 +40,10 @@ bool saveSearchUndo(const std::string& text);
 // Historique des tuiles (wr::tileStatsToText : dernière lecture, nombre, épinglées) : /fav/tiles.txt. Petit fichier.
 bool saveTileStats(const std::string& text);
 bool tileStats(std::string& out);
+// Morceaux favoris du compte Qobuz lus en dernier (wr::savedTracksToText) : /fav/qobuz_tracks.txt. La Bibliothèque les
+// montre tout de suite : les relire passe par une file que le WiiM lance (la musique s'arrête un moment).
+bool saveQobuzTracks(const std::string& text);
+bool qobuzTracks(std::string& out);
 bool searchUndo(std::string& out);
 // Action automatique faite une seule fois (tuile Flow) : doneOnce() vrai si markOnce() a déjà été appelé pour cette
 // étiquette (petit fichier marqueur), ou sans stockage. Marquer seulement après la réussite : retirée, la tuile ne

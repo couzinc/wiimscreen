@@ -42,7 +42,7 @@ tagged() { printf '\\[%s\\] %s' "$1" "${2:-}"; }
 # has <tag> <key=value regex> <what>: a tagged line in the Journal of the last run
 has() { grep -q -- "$(tagged "$1" "$2")" "$LOG" || fail "$3: no Journal line \"[$1] $2\" ($HINT)"; }
 # count <tag> <key=value regex>: number of such lines in the Journal of the last run
-count() { grep -c -- "$(tagged "$1" "$2")" "$LOG" || true; }
+count() { grep -c -- "$(tagged "$1" "${2:-}")" "$LOG" || true; }
 # mock <field>: a field of the mock's getPlayerStatus (Title decoded); mock reset: back to its start state
 mock() {
     python3 - "$1" <<'PY'
@@ -142,15 +142,28 @@ has search.cancelled "reason=status " "search cancelled without the player statu
 ! mocklog | grep -q "upnp DeleteQueue\|upnp CreateQueue\|setPlayerCmd:mute:1" || fail "no queue change without the player status"
 is status play "music untouched without the player status"
 is mute 0 "sound untouched without the player status"
-# 7. Qobuz favorites (Library (50,261), Qobuz filter (557,56): the favorite tracks above the album tiles, read
-#    again at each touch of the filter), then "Play all" (902,141): shuffle off, first favorite; the Library again,
-#    then "Shuffle" (1142,141): shuffle on again. Buttons of fixed width (Ui::renderLibrary): fixed places.
+# 7. Qobuz favorites (Library (50,261), Qobuz filter (557,56): the favorite tracks above the album tiles). Music
+#    plays: the filter does not read them (a read goes through a queue that the WiiM starts); "Update" (1143,141)
+#    reads them and keeps the list (/fav/qobuz_tracks.txt). Then "Play all" (902,141): shuffle off, first favorite;
+#    the Library again (saved list shown, not read again while music plays), then "Shuffle" (1142,141): shuffle on
+#    again. Buttons of fixed width (Ui::renderLibrary): fixed places.
 mock reset
 LIB="tap 50 261\nwait 1500\ntap 557 56\n"
-run "wait 3000\n${LIB}wait 16000\ntap 902 141\nwait 9000\n${LIB}wait 16000\ntap 1142 141\nwait 9000\nquit\n"
-has favlist.play "deezer=0 shuffle=0 ok=1 " "Qobuz favorites played in order"
+run "wait 3000\n${LIB}wait 1500\ntap 1143 141\nwait 16000\ntap 902 141\nwait 9000\n${LIB}wait 3000\ntap 1142 141\nwait 9000\nquit\n"
+has favlist.keep "saved=0 " "favorites not read by the filter while music plays"
+has favlist.read "playing=1 saved=0 " "favorites read after Update"
+has favlist.saved "count=[1-9][0-9]* kept=1 " "favorites list kept"
+[ "$(count favlist.read)" = 1 ] || fail "favorites read once only (not again by the filter while music plays)"
+[ -s "$T/state/fs/fav/qobuz_tracks.txt" ] || fail "favorites list in storage"
+has favlist.play "deezer=0 shuffle=0 ok=1 track=0 " "Qobuz favorites played in order"
 has play.result "create=200 play=200 index=1 " "first favorite played"
-has favlist.play "deezer=0 shuffle=1 ok=1 " "Qobuz favorites shuffled"
+has favlist.play "deezer=0 shuffle=1 ok=1 track=0 " "Qobuz favorites shuffled"
 is loop 3 "shuffle on after Shuffle"
 mocklog | grep -q "setPlayerCmd:loopmode:4" || fail "shuffle off before Play all"
-echo "selftest OK: status, presets, command, pinning; queue search with shuffle, restore, album play, empty WiiM, restart, WiiM failures, favorites list play"
+# 8. A new start: the saved list is shown at once (music plays: nothing read); its second track (600,325) plays
+#    inside the favorites queue, found by its title
+run "wait 3000\n${LIB}wait 1500\ntap 600 325\nwait 12000\nquit\n"
+[ "$(count favlist.read)" = 0 ] || fail "saved favorites shown without a read while music plays"
+has favlist.play "deezer=0 shuffle=0 ok=1 track=1 " "a saved favorite track played"
+has play.result "create=200 play=200 index=2 " "the second favorite played (by its title)"
+echo "selftest OK: status, presets, command, pinning; queue search with shuffle, restore, album play, empty WiiM, restart, WiiM failures, favorites list kept and played"

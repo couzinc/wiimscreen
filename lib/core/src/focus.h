@@ -67,6 +67,13 @@ enum class Act : uint8_t {
     TileRate,  // arg = stars (1..5) of the star touched
     // Controls view (after the others: the order above is unchanged)
     Ambient,  // full-screen button: the ambient view (large cover) at once
+    // Library (after the others)
+    LibFavUpdate,  // Qobuz filter: read the favorite tracks again through the WiiM (saved list replaced)
+    // Guest mode (after the others)
+    GuestGuide,   // player in guest mode: the Cast guide (card under the cover, rail button)
+    GuestPlayer,  // Cast guide: back to the player (shown while music plays)
+    GuestTitle,   // Cast guide: the title, held 5 s to open Settings (owner only)
+    Last = GuestTitle,
 };
 
 // Flags of a target

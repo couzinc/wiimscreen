@@ -206,9 +206,21 @@ bool tileStats(std::string& out) {
     out = g_tiles;
     return !out.empty();
 }
+// Morceaux favoris Qobuz gardés : en mémoire, comme le reste (perdus à la fin du programme)
+static std::string g_qobuzTracks;
+bool saveQobuzTracks(const std::string& text) {
+    std::lock_guard<std::mutex> l(g_m);
+    g_qobuzTracks = text;
+    return true;
+}
+bool qobuzTracks(std::string& out) {
+    std::lock_guard<std::mutex> l(g_m);
+    out = g_qobuzTracks;
+    return !out.empty();
+}
 bool eraseAll() {
     std::lock_guard<std::mutex> l(g_m);
-    g_list.clear(), g_ctx.clear(), g_backup.clear(), g_tiles.clear();
+    g_list.clear(), g_ctx.clear(), g_backup.clear(), g_tiles.clear(), g_qobuzTracks.clear();
     return true;
 }
 }  // namespace fav

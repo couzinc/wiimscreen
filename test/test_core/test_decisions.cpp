@@ -170,7 +170,52 @@ static void test_restore_stopped() {
     TEST_ASSERT_EQUAL((int)RestoreAction::Nothing, (int)restoreAction(before, now));
 }
 
+// Filtre Qobuz de la Bibliothèque : lecture des morceaux favoris par une file du WiiM, jamais par-dessus la musique
+static void test_auto_read_fav_tracks() {
+    TEST_ASSERT_FALSE(autoReadFavTracks(true, true, false, false, 0));   // ça joue : jamais, même sans liste
+    TEST_ASSERT_FALSE(autoReadFavTracks(true, true, true, true, kFavTracksStaleMs * 3));
+    TEST_ASSERT_FALSE(autoReadFavTracks(false, false, false, false, 0));  // WiiM injoignable
+    TEST_ASSERT_TRUE(autoReadFavTracks(true, false, false, true, 0));     // rien de gardé : lue
+    TEST_ASSERT_TRUE(autoReadFavTracks(true, false, true, false, 0));     // première fois depuis le démarrage
+    TEST_ASSERT_FALSE(autoReadFavTracks(true, false, true, true, 1000));  // lue il y a peu : la liste gardée
+    TEST_ASSERT_FALSE(autoReadFavTracks(true, false, true, true, kFavTracksStaleMs - 1));
+    TEST_ASSERT_TRUE(autoReadFavTracks(true, false, true, true, kFavTracksStaleMs));
+}
+
+// ♥ : file enregistrée. Jamais une file de la télécommande (recherche, lecture des favoris), même si elle contient
+// le morceau ; la file en cours d'abord ; sinon la première qui contient le morceau ; sinon la file en cours.
+static void test_favorite_queue_choice() {
+    TEST_ASSERT_TRUE(ownQueue("wiimscreen-recherche-0"));
+    TEST_ASSERT_TRUE(ownQueue("wiimscreen-recherche-1"));
+    TEST_ASSERT_TRUE(ownQueue("Favoris Qobuz"));
+    TEST_ASSERT_FALSE(ownQueue("wiimscreen-album-1"));  // un résultat ou un favori joué dans son album : écouté
+    TEST_ASSERT_FALSE(ownQueue("Kind of Blue"));
+    TEST_ASSERT_FALSE(ownQueue(""));
+    using C = QueueCandidate;
+    TEST_ASSERT_EQUAL(-1, favoriteQueueChoice({}));
+    // La file en cours contient le morceau : elle, même listée après une autre qui le contient aussi
+    TEST_ASSERT_EQUAL(2, favoriteQueueChoice({C{"Playlist", false, true, true}, C{"wiimscreen-recherche-1", false, true, true},
+                                              C{"Kind of Blue", true, true, true}}));
+    // Morceau trouvé ailleurs que dans la file en cours (CurrentQueue relue à un autre moment)
+    TEST_ASSERT_EQUAL(1, favoriteQueueChoice({C{"wiimscreen-recherche-0", false, true, true}, C{"Album", false, true, true},
+                                              C{"Radio", true, true, false}}));
+    // Morceau dans aucune file (radio, longue file mal relue) : la file en cours, pas la première de la liste
+    TEST_ASSERT_EQUAL(2, favoriteQueueChoice({C{"Favoris Qobuz", false, true, false}, C{"Other", false, true, false},
+                                              C{"Radio Swiss Jazz", true, true, false}}));
+    // La file en cours est celle d'une recherche (remise ratée) : rien plutôt qu'une file de 1000 morceaux
+    TEST_ASSERT_EQUAL(-1, favoriteQueueChoice({C{"Favoris Qobuz", false, true, true},
+                                               C{"wiimscreen-recherche-1", true, true, true}}));
+    // Illisible ou vide : pas un choix
+    TEST_ASSERT_EQUAL(-1, favoriteQueueChoice({C{"Album", true, false, true}}));
+    // La liste des favoris Qobuz jouée (Tout lire) : c'est elle qui joue, elle peut devenir une tuile
+    TEST_ASSERT_EQUAL(1, favoriteQueueChoice({C{"Kind of Blue", false, true, false}, C{"Favoris Qobuz", true, true, true}}));
+    // Restée sur le WiiM après une lecture de la liste : jamais choisie à la place de l'album qui joue
+    TEST_ASSERT_EQUAL(1, favoriteQueueChoice({C{"Favoris Qobuz", false, true, true}, C{"Kind of Blue", true, true, false}}));
+}
+
 void run_decisions_tests() {
     RUN_TEST(test_decisions);
     RUN_TEST(test_restore_stopped);
+    RUN_TEST(test_auto_read_fav_tracks);
+    RUN_TEST(test_favorite_queue_choice);
 }

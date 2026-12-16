@@ -201,7 +201,7 @@ std::string currentFavorite() {
 }
 
 int favoriteState() {
-    if (!g_tiles.favOk || !g_state.online || g_state.player.title.empty()) return 0;
+    if (!g_tiles.favOk || !g_state.online || g_state.player.title.empty() || g_settings.guest) return 0;  // invité : pas de ♥
     if (g_jobs.favorite) return 3;
     return currentFavorite().empty() ? 1 : 2;
 }

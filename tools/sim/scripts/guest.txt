@@ -1,0 +1,45 @@
+# Guest mode and Qobuz favorite tracks (1280×720). Run: .pio/build/sim/program --headless --reset --script tools/sim/scripts/guest.txt
+# Checked by tools/check.sh (sim_guest): the [favlist.*] and [guest.*] lines of the Journal.
+wait 2000
+# Library › Qobuz filter while music plays: the WiiM does not read the favorites (it would stop the music)
+tap 50 261
+wait 600
+tap 557 56
+wait 600
+# Update: read once, the list kept; the second favorite (600,325) plays by its title
+tap 1143 141
+wait 1500
+tap 600 325
+wait 1500
+# Settings (gear) › Guest mode on (pill left of Close)
+tap 50 655
+wait 400
+tap 415 638
+wait 600
+shot guest-1-player
+# The rail has the Cast button only: Search (50,458) and Settings (50,655) do nothing
+tap 50 458
+wait 300
+tap 50 655
+wait 300
+# The card under the player opens the guide; a short hold on the title does nothing
+tap 700 600
+wait 500
+shot guest-2-guide
+press 800 80
+wait 2000
+release
+wait 300
+# Back to the player
+tap 700 590
+wait 500
+# The title held 5 s: Settings; Guest mode off
+tap 50 64
+wait 500
+press 800 80
+wait 5300
+release
+wait 400
+tap 415 638
+wait 400
+quit
