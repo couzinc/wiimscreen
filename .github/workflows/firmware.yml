@@ -2,7 +2,8 @@
 # or to upload over Wi-Fi (Réglages > Mise à jour). See README.md / LISEZMOI.md.
 # Also builds the Windows app (wiimscreen.exe, job "windows"). See docs/DESKTOP.md.
 # Every push: Actions > run > artifacts "wiim-remote-tab5" and "wiimscreen-windows-x64".
-# Tag vX.Y.Z: also publishes a GitHub Release with the .bin and the Windows zip (pre-release while < v1.0.0).
+# Tag vX.Y.Z: also publishes a GitHub Release with the .bin and the Windows zip (pre-release while < v1.0.0 or with
+# a suffix such as -beta). A release made by hand on GitHub with a new tag gets the files added (job "release").
 name: firmware
 
 on:
@@ -192,12 +193,22 @@ jobs:
           cd dist && zip -r wiimscreen-windows-x64.zip wiimscreen-windows-x64
           sha256sum wiimscreen-windows-x64.zip | tee -a SHA256SUMS.txt
 
+      # A release made by hand on GitHub (Releases > Draft a new release > a new tag: the way to tag from a phone)
+      # already exists when this job runs: add the files to it, mark it pre-release if needed, keep its text.
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          NOTES: "Firmware for the M5Stack Tab5. Flash wiim-remote-tab5.bin at address 0x0 (see README), or install it over Wi-Fi: ⚙ button > Update (from v0.5.0-beta on, Install there downloads it from GitHub). Only the Tab5 is tested so far. Windows 10/11: unzip wiimscreen-windows-x64.zip and start wiimscreen.exe (see README.txt inside; not signed: More info > Run anyway). Changes: see CHANGELOG.md."
         run: |
           PRE=""
           if [[ "$GITHUB_REF_NAME" == v0.* || "$GITHUB_REF_NAME" == *-* ]]; then PRE="--prerelease"; fi
-          gh release create "$GITHUB_REF_NAME" dist/wiim-remote-tab5.bin dist/wiimscreen-windows-x64.zip dist/SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --title "wiimscreen $GITHUB_REF_NAME" $PRE \
-            --notes "Firmware for the M5Stack Tab5. Flash wiim-remote-tab5.bin at address 0x0 (see README), or install it over Wi-Fi: ⚙ button > Update (from v0.5.0-beta on, Install there downloads it from GitHub). Only the Tab5 is tested so far. Windows 10/11: unzip wiimscreen-windows-x64.zip and start wiimscreen.exe (see README.txt inside; not signed: More info > Run anyway). Changes: see CHANGELOG.md."
+          FILES=(dist/wiim-remote-tab5.bin dist/wiimscreen-windows-x64.zip dist/SHA256SUMS.txt)
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            if [ -n "$PRE" ]; then gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease; fi
+            BODY=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body)
+            if [ -z "$BODY" ]; then gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes "$NOTES"; fi
+          else
+            gh release create "$GITHUB_REF_NAME" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" \
+              --title "wiimscreen $GITHUB_REF_NAME" $PRE --notes "$NOTES"
+          fi
