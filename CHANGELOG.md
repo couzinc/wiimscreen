@@ -5,7 +5,11 @@ the *Settings* menu (`<build>-<commit>` for CI builds, `vX.Y.Z` for releases).
 
 ## [Unreleased]
 
-**Built and tested by CI (unit tests, simulator, mock WiiM); not checked on a Tab5 yet.**
+## [1.2.0-beta] — 2026-12-17 — Guest mode, Qobuz favorites without a pause
+
+**Tab5:** open ⚙ › Update and touch **Install**. Built and tested by CI (unit tests, simulator, mock WiiM); **not
+checked on a Tab5 yet**. Hardware checks: [docs/HARDWARE_TEST.md](docs/HARDWARE_TEST.md) 2.5–2.6b and 8b. If
+something does not work, report it and install v1.1.0 again.
 
 ### Added
 - **Guest mode** (⚙ › **Guest mode** switch, left of **Close**). The screen shows only a guide: how to play music
